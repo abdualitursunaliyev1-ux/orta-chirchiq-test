@@ -111,8 +111,625 @@
             "group": "AD 01-26",
             "login": "CHAROS",
             "password": "2026"
+        },
+        {
+            "name": "RAXIMDJONOVA SAYYORA ELDOR KIZI",
+            "group": "AD 01-26",
+            "login": "SAYYORA",
+            "password": "2026"
+        },
+        {
+            "name": "RAXIMOV SUNATILLA ABDURAXIM O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "SUNATILLA",
+            "password": "2026"
+        },
+        {
+            "name": "RUSTAMBEKOVA DILSHODA BAXROM QIZI",
+            "group": "AD 01-26",
+            "login": "DILSHODA",
+            "password": "2026"
+        },
+        {
+            "name": "RUSTAMJONOV JASURBEK DILMUROD O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "JASURBEK",
+            "password": "2026"
+        },
+        {
+            "name": "SARIKULOVA AIDA ORINBAY QIZI",
+            "group": "AD 01-26",
+            "login": "AIDA",
+            "password": "2026"
+        },
+        {
+            "name": "SHEQO‘ZIYEV BEXRUZ BAXTIYOR O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "BEXRUZ1",
+            "password": "2026"
+        },
+        {
+            "name": "SHERMATOVA NOZANIN USMONALI QIZI",
+            "group": "AD 01-26",
+            "login": "NOZANIN",
+            "password": "2026"
+        },
+        {
+            "name": "TURSINOVA GO‘ZAL GULMIRZA QIZI",
+            "group": "AD 01-26",
+            "login": "GO‘ZAL",
+            "password": "2026"
+        },
+        {
+            "name": "TUXTABAYEV FARRUX DILMUROD O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "FARRUX",
+            "password": "2026"
+        },
+        {
+            "name": "UKTAMOV AL-XAMIIDU BAXODIR O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "AL-XAMIIDU",
+            "password": "2026"
+        },
+        {
+            "name": "USMONALIYEVA SAIDAXON DILMUROD QIZI",
+            "group": "AD 01-26",
+            "login": "SAIDAXON",
+            "password": "2026"
+        },
+        {
+            "name": "UTKIROV BEHRUZJON BOTIR O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "BEHRUZJON",
+            "password": "2026"
         }
     ],
-    "questions": [],
-    "results": []
+    "questions": [
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Berilgan \"This is my badroom\" jumlasidagi imlo xatosini to'g'rilab, o'quvchi yotoqxonani ko'rsatmoqchi bo'lsa, qaysi gap to'g'ri tuzilgan?",
+            "q_ru": "Если ученик хочет исправить орфографическую ошибку в фразе \"This is my badroom\" и указать на спальню, какое предложение составлено верно?",
+            "options_uz": {
+                "A": "This is my bedroms.",
+                "B": "This is my bedroom.",
+                "C": "These is my bedroom.",
+                "D": "This are my bedroom."
+            },
+            "options_ru": {
+                "A": "This is my bedroms.",
+                "B": "This is my bedroom.",
+                "C": "These is my bedroom.",
+                "D": "This are my bedroom."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Agar yotoqxonada bitta emas, balki barcha devorlar oq bo'lsa, \"The wall of my bedroom is white\" gapini ko'plik shaklida qanday yozish to'g'ri bo'ladi?",
+            "q_ru": "Если в комнате не одна, а все стены белые, как правильно записать предложение \"The wall of my bedroom is white\" во множественном числе?",
+            "options_uz": {
+                "A": "The walls of my bedroom is white.",
+                "B": "The wall of my bedrooms are white.",
+                "C": "The walls of my bedroom are white.",
+                "D": "The walls of my bedroom be white."
+            },
+            "options_ru": {
+                "A": "The walls of my bedroom is white.",
+                "B": "The wall of my bedrooms are white.",
+                "C": "The walls of my bedroom are white.",
+                "D": "The walls of my bedroom be white."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"The wall of my bedroom is white\" gapini ingliz tilida egalik shakli (possessive) yordamida qayta ifodalashda qaysi variant to'g'ri tuzilgan?",
+            "q_ru": "Какой вариант корректно перефразирует предложение \"The wall of my bedroom is white\" с использованием притяжательной формы?",
+            "options_uz": {
+                "A": "My bedrooms' wall is white.",
+                "B": "My bedroom wall's is white.",
+                "C": "My bedroom's wall is white.",
+                "D": "My bedroom walls' is white."
+            },
+            "options_ru": {
+                "A": "My bedrooms' wall is white.",
+                "B": "My bedroom wall's is white.",
+                "C": "My bedroom's wall is white.",
+                "D": "My bedroom walls' is white."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "O'quvchi yotoqxonasining oq devori bo'ylab karavotni qo'ymoqchi bo'lsa, joylashuvni aniq ifodalovchi qaysi gap to'g'ri tuzilgan?",
+            "q_ru": "Если ученик хочет поставить кровать у белой стены в спальне, какое предложение верно описывает расположение?",
+            "options_uz": {
+                "A": "The bed stands under the white wall.",
+                "B": "The bed stands between the white wall.",
+                "C": "The bed stands into the white wall.",
+                "D": "The bed stands against the white wall."
+            },
+            "options_ru": {
+                "A": "The bed stands under the white wall.",
+                "B": "The bed stands between the white wall.",
+                "C": "The bed stands into the white wall.",
+                "D": "The bed stands against the white wall."
+            },
+            "correct": "D"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Agar devor aslida oq rangda bo'lmasa, \"The wall of my bedroom is white\" gapining to'g'ri inkor shakli qaysi?",
+            "q_ru": "Если стена на самом деле не белая, какой вариант является правильной отрицательной формой предложения \"The wall of my bedroom is white\"?",
+            "options_uz": {
+                "A": "The wall of my bedroom not white.",
+                "B": "The wall of my bedroom aren't white.",
+                "C": "The wall of my bedroom isn't white.",
+                "D": "The wall of my bedroom doesn't is white."
+            },
+            "options_ru": {
+                "A": "The wall of my bedroom not white.",
+                "B": "The wall of my bedroom aren't white.",
+                "C": "The wall of my bedroom isn't white.",
+                "D": "The wall of my bedroom doesn't is white."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Sayohatchi tog'dan pastdagi keng yashil vodiyni tasvirlamoqchi bo'lsa, ingliz tilida qaysi oddiy va to'g'ri iborani ishlatadi?",
+            "q_ru": "Если путешественник хочет описать широкую зелёную долину внизу с горы, какое простое и правильное выражение на английском языке он использует?",
+            "options_uz": {
+                "A": "A noisy factory in the city.",
+                "B": "A wide green valley below.",
+                "C": "A small room in a hotel.",
+                "D": "A busy street with cars."
+            },
+            "options_ru": {
+                "A": "A noisy factory in the city.",
+                "B": "A wide green valley below.",
+                "C": "A small room in a hotel.",
+                "D": "A busy street with cars."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Ichki turizmni rivojlantirish uchun mahalliy aholiga qanday qulaylik yaratish eng yaxshi yordam beradi?",
+            "q_ru": "Какое удобство для местных жителей лучше всего помогает развивать внутренний туризм?",
+            "options_uz": {
+                "A": "Closing all museums on Sundays.",
+                "B": "Making train tickets very expensive.",
+                "C": "Closing parks in summer.",
+                "D": "Cheap weekend bus and train tickets."
+            },
+            "options_ru": {
+                "A": "Closing all museums on Sundays.",
+                "B": "Making train tickets very expensive.",
+                "C": "Closing parks in summer.",
+                "D": "Cheap weekend bus and train tickets."
+            },
+            "correct": "D"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Quyidagi gapga mos keluvchi bog'lovchini tanlang: \"The mountains looked beautiful, ___ the lake was calm and blue.\"",
+            "q_ru": "Выберите подходящий союз для предложения: \"The mountains looked beautiful, ___ the lake was calm and blue.\"",
+            "options_uz": {
+                "A": "because",
+                "B": "and",
+                "C": "or",
+                "D": "if"
+            },
+            "options_ru": {
+                "A": "because",
+                "B": "and",
+                "C": "or",
+                "D": "if"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Ichki turizm yil bo'yi ishlashi uchun nima qilish kerak?",
+            "q_ru": "Что нужно делать, чтобы внутренний туризм работал круглый год?",
+            "options_uz": {
+                "A": "Open hotels only for one week.",
+                "B": "Offer tours in all four seasons.",
+                "C": "Travel only in July.",
+                "D": "Close roads in winter."
+            },
+            "options_ru": {
+                "A": "Open hotels only for one week.",
+                "B": "Offer tours in all four seasons.",
+                "C": "Travel only in July.",
+                "D": "Close roads in winter."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Toza va tiniq tog' ko'lini tasvirlash uchun qaysi so'z birikmasi eng mos keladi?",
+            "q_ru": "Какое словосочетание лучше всего подходит для описания чистого и прозрачного горного озера?",
+            "options_uz": {
+                "A": "A dirty city river.",
+                "B": "A crowded bus stop.",
+                "C": "A clean blue mountain lake.",
+                "D": "A dusty old road."
+            },
+            "options_ru": {
+                "A": "A dirty city river.",
+                "B": "A crowded bus stop.",
+                "C": "A clean blue mountain lake.",
+                "D": "A dusty old road."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Qishloqlarda ichki turizmni rivojlantirishda mahalliy aholiga qanday loyiha foyda keltiradi?",
+            "q_ru": "Какой проект приносит пользу местным жителям при развитии внутреннего туризма в сёлах?",
+            "options_uz": {
+                "A": "Small family guesthouses and local food.",
+                "B": "Closing village shops for tourists.",
+                "C": "Bringing all food from other countries.",
+                "D": "Prohibiting tourists from visiting villages."
+            },
+            "options_ru": {
+                "A": "Small family guesthouses and local food.",
+                "B": "Closing village shops for tourists.",
+                "C": "Bringing all food from other countries.",
+                "D": "Prohibiting tourists from visiting villages."
+            },
+            "correct": "A"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Cho'l manzarasini tasvirlovchi gapda qaysi so'z to'g'ri keladi? \"Yellow sand dunes ___ far into the desert.\"",
+            "q_ru": "Какое слово подходит в предложении, описывающем пейзаж пустыни? \"Yellow sand dunes ___ far into the desert.\"",
+            "options_uz": {
+                "A": "read",
+                "B": " stretch",
+                "C": "write",
+                "D": "cook"
+            },
+            "options_ru": {
+                "A": "read",
+                "B": " stretch",
+                "C": "write",
+                "D": "cook"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Sayyohlar uchun mobil ilova va onlayn xaritalar yaratish ichki turizmga qanday yordam beradi?",
+            "q_ru": "Как создание мобильного приложения и онлайн-карт помогает внутреннему туризму?",
+            "options_uz": {
+                "A": "It makes travel more difficult.",
+                "B": "It hides interesting places.",
+                "C": "It helps tourists find places easily.",
+                "D": "It cancels hotel bookings."
+            },
+            "options_ru": {
+                "A": "It makes travel more difficult.",
+                "B": "It hides interesting places.",
+                "C": "It helps tourists find places easily.",
+                "D": "It cancels hotel bookings."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Xaridor do'konda \"How much does it cost?\" savolini o'zgartirib, ma'no jihatdan teng bo'lgan tabiiy inglizcha muqobilini ishlatmoqchi. Qaysi variant to'g'ri?",
+            "q_ru": "Покупатель в магазине хочет перефразировать вопрос \"How much does it cost?\", используя естественный английский эквивалент с тем же смыслом. Какой вариант правильный?",
+            "options_uz": {
+                "A": "How many is the price of this?",
+                "B": "What is the price of this item?",
+                "C": "How much do this item costs?",
+                "D": "How cost is this thing?"
+            },
+            "options_ru": {
+                "A": "How many is the price of this?",
+                "B": "What is the price of this item?",
+                "C": "How much do this item costs?",
+                "D": "How cost is this thing?"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"It is expensive\" gapidagi expensive so'zining o'rniga narxning haddan tashqari balandligini bildiruvchi (sinonim) iborani tanlang:",
+            "q_ru": "Выберите выражение, которое может заменить слово expensive в предложении \"It is expensive\" и означает чрезмерно высокую цену:",
+            "options_uz": {
+                "A": "It is a real bargain.",
+                "B": "It is reasonably priced.",
+                "C": "It costs a fortune.",
+                "D": "It is on clearance sale."
+            },
+            "options_ru": {
+                "A": "It is a real bargain.",
+                "B": "It is reasonably priced.",
+                "C": "It costs a fortune.",
+                "D": "It is on clearance sale."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Quyidagi dialogda nuqtalar o'rniga mantiqan va grammatik jihatdan eng mos keladigan variantni qo'ying:— \"Excuse me, how much ___ this pair of leather boots cost?\"\n— \"___ 120 dollars.\"",
+            "q_ru": "Вставьте вариант, который логически и грамматически наиболее подходит вместо точек в следующем диалоге:\n— \"Excuse me, how much ___ this pair of leather boots cost?\"\n— \"___ 120 dollars.\"",
+            "options_uz": {
+                "A": "do / They cost",
+                "B": "are / They are costing",
+                "C": "does / It cost",
+                "D": "does / It costs"
+            },
+            "options_ru": {
+                "A": "do / They cost",
+                "B": "are / They are costing",
+                "C": "does / It cost",
+                "D": "does / It costs"
+            },
+            "correct": "D"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Xaridor kurtkaning narxini eshitib: \"It is expensive\" dedi, lekin sotuvchi narx sifatga mos ekanligini tushuntirmoqchi. Sotuvchining eng tabiiy javobi qaysi?",
+            "q_ru": "Покупатель, услышав цену куртки, сказал: \"It is expensive\", но продавец хочет объяснить, что цена соответствует качеству. Какой ответ продавца наиболее естественен?",
+            "options_uz": {
+                "A": "Yes, because it is broken and old.",
+                "B": "No, you cannot afford to look at it.",
+                "C": "Actually, it's made of genuine leather, so it's worth the price.",
+                "D": "Please leave the shop if you don't have cash."
+            },
+            "options_ru": {
+                "A": "Yes, because it is broken and old.",
+                "B": "No, you cannot afford to look at it.",
+                "C": "Actually, it's made of genuine leather, so it's worth the price.",
+                "D": "Please leave the shop if you don't have cash."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Agar xaridor do'konda narxni tushirishni (chegirma so'rashni) xohlasa, \"It is expensive\" gapidan keyin qaysi jumlani ishlatishi eng to'g'ri?",
+            "q_ru": "Если покупатель хочет попросить скидку в магазине, какую фразу уместнее всего использовать после предложения \"It is expensive\"?",
+            "options_uz": {
+                "A": "Could you give me a discount on this?",
+                "B": "Do you want to buy this from me?",
+                "C": "Can I borrow your cash register?",
+                "D": "How much did you pay for your shop?"
+            },
+            "options_ru": {
+                "A": "Could you give me a discount on this?",
+                "B": "Do you want to buy this from me?",
+                "C": "Can I borrow your cash register?",
+                "D": "How much did you pay for your shop?"
+            },
+            "correct": "A"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Quyidagi gaplardan qaysi birida zamonlar mosligi (Indirect Speech / o'zlashtirma gap) qoidasi to'g'ri qo'llangan?\nTo'g'ridan-to'g'ri gap: She asked, \"How much does it cost?\"",
+            "q_ru": "В каком из следующих предложений правильно соблюдено правило согласования времён (косвенная речь)?\nПрямая речь: She asked, \"How much does it cost?\"",
+            "options_uz": {
+                "A": "She asked how much does it cost.",
+                "B": "She asked how much it costs.",
+                "C": "She asked how much it cost.",
+                "D": "She asked how much did it cost."
+            },
+            "options_ru": {
+                "A": "She asked how much does it cost.",
+                "B": "She asked how much it costs.",
+                "C": "She asked how much it cost.",
+                "D": "She asked how much did it cost."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"This is one of the amazing place\" gapidagi grammatik xatoni to'g'rilang (one of the iborasidan keyin ot qanday shaklda keladi?).",
+            "q_ru": "Исправьте грамматическую ошибку в предложении \"This is one of the amazing place\" (в какой форме употребляется существительное после конструкции one of the?).",
+            "options_uz": {
+                "A": "This is one of the amazing place.",
+                "B": "This is one of the amazing places.",
+                "C": "This is one of the amazin place.",
+                "D": "This is one of the amazing placing."
+            },
+            "options_ru": {
+                "A": "This is one of the amazing place.",
+                "B": "This is one of the amazing places.",
+                "C": "This is one of the amazin place.",
+                "D": "This is one of the amazing placing."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"There are many skyscraper buildings in the city\" gapidagi skyscraper so'zi qanday binoni anglatadi?",
+            "q_ru": "Какое здание обозначает слово skyscraper в предложении \"There are many skyscraper buildings in the city\"?",
+            "options_uz": {
+                "A": "A small wooden house in a village",
+                "B": "A very tall modern building in a city",
+                "C": "An underground train station",
+                "D": "A low historical museum"
+            },
+            "options_ru": {
+                "A": "A small wooden house in a village",
+                "B": "A very tall modern building in a city",
+                "C": "An underground train station",
+                "D": "A low historical museum"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Shaharda ko'plab tarixiy yodgorliklar borligini aytishda \"There are many...\" tuzilmasidan foydalanib, qaysi gapni to'g'ri yozish mumkin?",
+            "q_ru": "Какое предложение можно правильно составить с помощью конструкции \"There are many...\", чтобы сказать, что в городе много исторических памятников?",
+            "options_uz": {
+                "A": "There is many historic monuments in the city.",
+                "B": "There are many historic monuments in the city.",
+                "C": "There are much historic monuments in the city.",
+                "D": "There was many historic monument in the city."
+            },
+            "options_ru": {
+                "A": "There is many historic monuments in the city.",
+                "B": "There are many historic monuments in the city.",
+                "C": "There are much historic monuments in the city.",
+                "D": "There was many historic monument in the city."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"This is one of the amazing places\" gapidagi amazing so'ziga ma'no jihatdan eng yaqin sinonim qaysi?",
+            "q_ru": "Какой синоним наиболее близок по значению к слову amazing в предложении \"This is one of the amazing places\"?",
+            "options_uz": {
+                "A": "boring",
+                "B": "ordinary",
+                "C": "wonderful",
+                "D": "crowded"
+            },
+            "options_ru": {
+                "A": "boring",
+                "B": "ordinary",
+                "C": "wonderful",
+                "D": "crowded"
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"Every country has its culture\" gapidagi its olmoshi nima uchun apostrofsiz yozilgan?",
+            "q_ru": "Почему местоимение its в предложении \"Every country has its culture\" пишется без апострофа?",
+            "options_uz": {
+                "A": "Chunki u \"it is\" degan qisqartma",
+                "B": "Chunki u \"uning\" degan egalik olmoshi (possessive determiner)",
+                "C": "Chunki \"country\" ko'plikda",
+                "D": "Chunki gap o'tgan zamonda"
+            },
+            "options_ru": {
+                "A": "Chunki u \"it is\" degan qisqartma",
+                "B": "Chunki u \"uning\" degan egalik olmoshi (possessive determiner)",
+                "C": "Chunki \"country\" ko'plikda",
+                "D": "Chunki gap o'tgan zamonda"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"Every country has ___ own traditions and customs.\" — Nuqtalar o'rniga to'g'ri egalik olmoshini qo'ying:",
+            "q_ru": "\"Every country has ___ own traditions and customs.\" — Вставьте правильное притяжательное местоимение вместо точек:",
+            "options_uz": {
+                "A": "their",
+                "B": "it's",
+                "C": "its",
+                "D": "her"
+            },
+            "options_ru": {
+                "A": "their",
+                "B": "it's",
+                "C": "its",
+                "D": "her"
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"Every country has its culture\" gapini ko'plik shakliga (All countries...) o'tkazsak, qaysi variant to'g'ri bo'ladi?",
+            "q_ru": "Какой вариант будет правильным, если перевести предложение \"Every country has its culture\" во множественное число (All countries...)?",
+            "options_uz": {
+                "A": "All countries has their cultures.",
+                "B": "All country have its culture.",
+                "C": "All countries have their own cultures.",
+                "D": "All countries having their culture."
+            },
+            "options_ru": {
+                "A": "All countries has their cultures.",
+                "B": "All country have its culture.",
+                "C": "All countries have their own cultures.",
+                "D": "All countries having their culture."
+            },
+            "correct": "C"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Biror xalqning avloddan-avlodga o'tib kelayotgan urf-odatlari va marosimlari ingliz tilida qanday ataladi?",
+            "q_ru": "Как на английском языке называются обычаи и обряды народа, передающиеся из поколения в поколение?",
+            "options_uz": {
+                "A": "technology and gadgets",
+                "B": "traditions and customs",
+                "C": "traffic and transport",
+                "D": "weather and climate"
+            },
+            "options_ru": {
+                "A": "technology and gadgets",
+                "B": "traditions and customs",
+                "C": "traffic and transport",
+                "D": "weather and climate"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "\"Every country has its culture\" gapini so'roq shakliga aylantirish uchun qaysi yordamchi fe'ldan foydalaniladi?",
+            "q_ru": "Какой вспомогательный глагол используется для образования вопросительной формы предложения \"Every country has its culture\"?",
+            "options_uz": {
+                "A": "Do every country have its culture?",
+                "B": "Does every country have its culture?",
+                "C": "Has every country have its culture?",
+                "D": "Is every country has its culture?"
+            },
+            "options_ru": {
+                "A": "Do every country have its culture?",
+                "B": "Does every country have its culture?",
+                "C": "Has every country have its culture?",
+                "D": "Is every country has its culture?"
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Boshqa mamlakatlar madaniyatini hurmat qilish va tushunish haqidagi eng to'g'ri inglizcha jumlani tanlang:",
+            "q_ru": "Выберите наиболее правильное английское предложение об уважении и понимании культуры других стран:",
+            "options_uz": {
+                "A": "We should ignore all foreign traditions.",
+                "B": "We should respect the cultural diversity of different nations.",
+                "C": "Every country must have the exact same language.",
+                "D": "Culture is only about modern supermarkets."
+            },
+            "options_ru": {
+                "A": "We should ignore all foreign traditions.",
+                "B": "We should respect the cultural diversity of different nations.",
+                "C": "Every country must have the exact same language.",
+                "D": "Culture is only about modern supermarkets."
+            },
+            "correct": "B"
+        },
+        {
+            "subject": "Ingliz tili",
+            "q_uz": "Milliy taomlar, milliy liboslar va xalq musiqasi birgalikda nimaning bir qismi hisoblanadi?",
+            "q_ru": "Частью чего являются национальная кухня, национальная одежда и народная музыка?",
+            "options_uz": {
+                "A": "Industrial pollution",
+                "B": "Cultural heritage",
+                "C": "Space exploration",
+                "D": "Weather forecast"
+            },
+            "options_ru": {
+                "A": "Industrial pollution",
+                "B": "Cultural heritage",
+                "C": "Space exploration",
+                "D": "Weather forecast"
+            },
+            "correct": "B"
+        }
+    ],
+    "results": [],
+    "subjects": [
+        "Umumiy fan",
+        "Ingliz tili"
+    ]
 }
