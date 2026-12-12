@@ -1,0 +1,118 @@
+{
+    "admin_auth": {
+        "salt": "fc54fcad2dd885a14863cde0ed0564c9",
+        "hash": "b8c10aba468bfceb726e0938cd4e5dda4ab8532d502ef994f6938d8c9e253107"
+    },
+    "students": [
+        {
+            "name": "ABDIJABAROVA RUXSHONABONU DAVRYAN QIZI",
+            "group": "AD 01-26",
+            "login": "RUXSHONABONU",
+            "password": "2026"
+        },
+        {
+            "name": "ABDULLAYEV MUXAMMADJON ALISHER O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "MUXAMMADJON",
+            "password": "2026"
+        },
+        {
+            "name": "AMIRJONOV FARRUXJON RAVSHAN O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "FARRUXJON",
+            "password": "2026"
+        },
+        {
+            "name": "AMIRJONOV SHOXRUZ TOXIR O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "SHOXRUZ",
+            "password": "2026"
+        },
+        {
+            "name": "ANVAROVA NIGINA BEKZOD QIZI",
+            "group": "AD 01-26",
+            "login": "NIGINA",
+            "password": "2026"
+        },
+        {
+            "name": "BAXTIYOROVA MARJONA FAXRIDDIN QIZI",
+            "group": "AD 01-26",
+            "login": "MARJONA",
+            "password": "2026"
+        },
+        {
+            "name": "BUVAKULOV BEXRUZ RUSTAM O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "BEXRUZ",
+            "password": "2026"
+        },
+        {
+            "name": "DAVLATOV SUXBATBEK MALIK O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "SUXBATBEK",
+            "password": "2026"
+        },
+        {
+            "name": "DEXKANBAYEVA MUBINA ZAFAR QIZI",
+            "group": "AD 01-26",
+            "login": "MUBINA",
+            "password": "2026"
+        },
+        {
+            "name": "ERGASHEV IZZATILLO TURSUNBOY O`G`LI",
+            "group": "AD 01-26",
+            "login": "IZZATILLO",
+            "password": "2026"
+        },
+        {
+            "name": "GAFUROV ASADBEK FARXOD O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "ASADBEK",
+            "password": "2026"
+        },
+        {
+            "name": "JUMABOYEV SHOXRUX SHERZOD O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "SHOXRUX",
+            "password": "2026"
+        },
+        {
+            "name": "JUMADULLAYEV JAMSHID XAYOT O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "JAMSHID",
+            "password": "2026"
+        },
+        {
+            "name": "MASHRABOV BUNYODXO‘JA FURQAT O‘G‘LI",
+            "group": "AD 01-26",
+            "login": "BUNYODXO‘JA",
+            "password": "2026"
+        },
+        {
+            "name": "MAXMUDJONOVA HULKAROY OQIL QIZI",
+            "group": "AD 01-26",
+            "login": "HULKAROY",
+            "password": "2026"
+        },
+        {
+            "name": "MELSJONOV IBROXIM SHAVKAT UG‘LI",
+            "group": "AD 01-26",
+            "login": "IBROXIM",
+            "password": "2026"
+        },
+        {
+            "name": "ODILOVA SHOXSANAM MIRXAMID QIZI",
+            "group": "AD 01-26",
+            "login": "SHOXSANAM",
+            "password": "2026"
+        },
+        {
+            "name": "RAXIMBERDIYEVA CHAROS QAHRAMON QIZI",
+            "group": "AD 01-26",
+            "login": "CHAROS",
+            "password": "2026"
+        }
+    ],
+    "questions": [],
+    "results": []
+}
