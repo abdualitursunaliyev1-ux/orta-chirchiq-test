@@ -31,7 +31,8 @@ def verify_password(password: str, auth_record: dict | None) -> bool:
 
 def load_data() -> dict:
     default_data = {
-        "admin_auth": None,  # Birinchi kirishda admin o'rnatadi: {"salt": ..., "hash": ...}
+        "admin_auth": None,
+        "subjects": ["Umumiy fan"],
         "students": [],
         "questions": [],
         "results": [],
@@ -42,6 +43,21 @@ def load_data() -> dict:
             for k, v in default_data.items():
                 if k not in loaded:
                     loaded[k] = v
+
+            default_subj = loaded["subjects"][0] if loaded.get("subjects") else "Umumiy fan"
+            if not loaded.get("subjects"):
+                loaded["subjects"] = [default_subj]
+
+            for q in loaded.get("questions", []):
+                if not q.get("subject"):
+                    q["subject"] = default_subj
+                elif q["subject"] not in loaded["subjects"]:
+                    loaded["subjects"].append(q["subject"])
+
+            for r in loaded.get("results", []):
+                if not r.get("subject"):
+                    r["subject"] = default_subj
+
             return loaded
     return default_data
 
@@ -49,6 +65,64 @@ def load_data() -> dict:
 def save_data(data: dict) -> None:
     with open(DB_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
+
+
+def build_group_report_df(group_students: list[dict], results: list[dict], selected_subject: str, default_subj: str, T: dict) -> pd.DataFrame:
+    rows = []
+    if selected_subject == T["all_subjects"]:
+        for st_item in group_students:
+            st_results = [r for r in results if r["login"] == st_item["login"]]
+            if st_results:
+                for res in st_results:
+                    rows.append({
+                        T["col_name"]: st_item["name"],
+                        T["col_group"]: st_item["group"],
+                        T["col_subject"]: res.get("subject", default_subj),
+                        T["col_status"]: T["status_passed"],
+                        T["col_score"]: f"{res['score']} / {res['total']}",
+                        T["col_percent"]: res["percent"],
+                        T["col_date"]: res["date"],
+                    })
+            else:
+                rows.append({
+                    T["col_name"]: st_item["name"],
+                    T["col_group"]: st_item["group"],
+                    T["col_subject"]: "-",
+                    T["col_status"]: T["status_not_passed"],
+                    T["col_score"]: "-",
+                    T["col_percent"]: 0.0,
+                    T["col_date"]: "-",
+                })
+    else:
+        for st_item in group_students:
+            res = next(
+                (
+                    r for r in results
+                    if r["login"] == st_item["login"] and r.get("subject") == selected_subject
+                ),
+                None,
+            )
+            if res:
+                rows.append({
+                    T["col_name"]: st_item["name"],
+                    T["col_group"]: st_item["group"],
+                    T["col_subject"]: selected_subject,
+                    T["col_status"]: T["status_passed"],
+                    T["col_score"]: f"{res['score']} / {res['total']}",
+                    T["col_percent"]: res["percent"],
+                    T["col_date"]: res["date"],
+                })
+            else:
+                rows.append({
+                    T["col_name"]: st_item["name"],
+                    T["col_group"]: st_item["group"],
+                    T["col_subject"]: selected_subject,
+                    T["col_status"]: T["status_not_passed"],
+                    T["col_score"]: "-",
+                    T["col_percent"]: 0.0,
+                    T["col_date"]: "-",
+                })
+    return pd.DataFrame(rows)
 
 
 data = load_data()
@@ -74,7 +148,7 @@ TEXTS = {
         "pass_set_success": "Admin paroli xavfsiz o'rnatildi!",
         "admin_panel": "Administrator Boshqaruv Paneli",
         "tab_students": "👥 O'quvchilar va Parollar",
-        "tab_questions": "📝 Test Savollari",
+        "tab_subjects_q": "📚 Fanlar va Test Savollari",
         "tab_results": "📊 Natijalar va Hujjatlar",
         "tab_security": "🔐 Xavfsizlik (Parol)",
         "change_pass_title": "Admin parolini yangilash",
@@ -94,6 +168,20 @@ TEXTS = {
         "exists_msg": "Bu login band! Boshqa login kiriting.",
         "students_list": "Ro'yxatdan o'tgan o'quvchilar",
         "delete": "O'chirish",
+        "manage_subjects": "Fanlarni boshqarish (Qo'shish va Nomini o'zgartirish)",
+        "new_subject_name": "Yangi fan nomi (Masalan: Marketing, Buxgalteriya hisobi)",
+        "add_subject_btn": "Fan qo'shish",
+        "subject_exists": "Bunday fan nomi allaqachon mavjud!",
+        "subject_empty": "Fan nomini kiriting!",
+        "rename_subject_title": "Mavjud fan nomini o'zgartirish",
+        "select_old_subject": "O'zgartiriladigan fanni tanlang",
+        "new_renamed_subject": "Yangi fan nomi",
+        "rename_btn": "Nomini o'zgartirish",
+        "renamed_msg": "Fan nomi muvaffaqiyatli o'zgartirildi!",
+        "delete_subject_title": "Fanni o'chirish",
+        "del_subject_warning": "Diqqat: fan o'chirilsa, unga tegishli savollar ham o'chiriladi.",
+        "subject_select": "Fanni tanlang",
+        "all_subjects": "Barcha fanlar",
         "add_question": "Yangi test savoli qo'shish",
         "q_uz": "Savol matni (O'zbekcha)",
         "q_ru": "Savol matni (Ruscha)",
@@ -105,21 +193,28 @@ TEXTS = {
         "questions_list": "Kiritilgan savollar ro'yxati",
         "group_filter": "Guruhni tanlang:",
         "all_groups": "Barcha guruhlar",
+        "group_window": "Guruh natijalari darchasi",
+        "no_students_in_group": "Ushbu guruhda o'quvchilar mavjud emas.",
+        "subject_filter": "Fanni tanlang:",
         "status_passed": "✅ Topshirgan",
         "status_not_passed": "❌ Topshirmagan",
-        "download_doc": "📥 Natijalarni hujjat (CSV/Excel) shaklida yuklab olish",
+        "download_doc": "📥 Ushbu guruh natijalarini yuklab olish (CSV/Excel)",
+        "download_json": "💾 Bazani saqlash uchun yuklab olish (platform_data.json)",
+        "json_tip": "Yangi fanlar va testlar GitHub’da doimiy saqlanishi uchun yuklab olingan `platform_data.json` faylini omborga yuklang.",
         "print_tip": "🖨️ PDF/Qog'ozga chiqarish uchun klaviaturada Ctrl + P tugmasini bosing.",
         "group_avg": "Guruh o'rtacha ko'rsatkichi",
         "passed_count": "Topshirganlar",
         "not_passed_count": "Topshirmaganlar",
         "student_welcome": "Xush kelibsiz",
         "your_group": "Guruhingiz",
-        "already_taken": "Siz ushbu testni topshirib bo'lgansiz!",
+        "choose_test_subject": "Test topshirish uchun fanni tanlang:",
+        "already_taken": "Siz ushbu fan bo'yicha testni topshirib bo'lgansiz!",
         "your_score": "Sizning natijangiz",
         "submit_test": "Testni yakunlash va yuborish",
-        "no_questions": "Hozircha test savollari kiritilmagan.",
+        "no_questions": "Tanlangan fan bo'yicha hozircha test savollari kiritilmagan.",
         "col_name": "F.I.Sh",
         "col_group": "Guruh",
+        "col_subject": "Fan",
         "col_status": "Holati",
         "col_score": "To'g'ri javoblar",
         "col_percent": "Foiz (%)",
@@ -145,7 +240,7 @@ TEXTS = {
         "pass_set_success": "Пароль администратора успешно сохранён!",
         "admin_panel": "Панель управления администратора",
         "tab_students": "👥 Ученики и пароли",
-        "tab_questions": "📝 Вопросы теста",
+        "tab_subjects_q": "📚 Предметы и вопросы",
         "tab_results": "📊 Результаты и документы",
         "tab_security": "🔐 Безопасность (Пароль)",
         "change_pass_title": "Изменить пароль администратора",
@@ -165,6 +260,20 @@ TEXTS = {
         "exists_msg": "Этот логин занят! Введите другой логин.",
         "students_list": "Зарегистрированные ученики",
         "delete": "Удалить",
+        "manage_subjects": "Управление предметами (Добавление и переименование)",
+        "new_subject_name": "Название нового предмета",
+        "add_subject_btn": "Добавить предмет",
+        "subject_exists": "Такой предмет уже существует!",
+        "subject_empty": "Введите название предмета!",
+        "rename_subject_title": "Переименовать предмет",
+        "select_old_subject": "Выберите предмет для изменения",
+        "new_renamed_subject": "Новое название предмета",
+        "rename_btn": "Изменить название",
+        "renamed_msg": "Название предмета успешно обновлено!",
+        "delete_subject_title": "Удалить предмет",
+        "del_subject_warning": "Внимание: при удалении предмета удалятся и вопросы по нему.",
+        "subject_select": "Выберите предмет",
+        "all_subjects": "Все предметы",
         "add_question": "Добавить новый вопрос",
         "q_uz": "Текст вопроса (На узбекском)",
         "q_ru": "Текст вопроса (На русском)",
@@ -176,21 +285,28 @@ TEXTS = {
         "questions_list": "Список добавленных вопросов",
         "group_filter": "Выберите группу:",
         "all_groups": "Все группы",
+        "group_window": "Окно результатов группы",
+        "no_students_in_group": "В этой группе нет учеников.",
+        "subject_filter": "Выберите предмет:",
         "status_passed": "✅ Сдал(а)",
         "status_not_passed": "❌ Не сдал(а)",
-        "download_doc": "📥 Скачать результаты в виде документа (CSV/Excel)",
+        "download_doc": "📥 Скачать результаты группы (CSV/Excel)",
+        "download_json": "💾 Скачать базу для сохранения (platform_data.json)",
+        "json_tip": "Чтобы новые предметы и вопросы сохранялись в GitHub, загрузите скачанный `platform_data.json` в репозиторий.",
         "print_tip": "🖨️ Для печати или сохранения в PDF нажмите Ctrl + P на клавиатуре.",
         "group_avg": "Средний показатель группы",
         "passed_count": "Сдали тест",
         "not_passed_count": "Не сдали тест",
         "student_welcome": "Добро пожаловать",
         "your_group": "Ваша группа",
-        "already_taken": "Вы уже прошли этот тест!",
+        "choose_test_subject": "Выберите предмет для прохождения теста:",
+        "already_taken": "Вы уже прошли тест по этому предмету!",
         "your_score": "Ваш результат",
         "submit_test": "Завершить и отправить тест",
-        "no_questions": "Вопросы теста пока не добавлены.",
+        "no_questions": "По выбранному предмету вопросы пока не добавлены.",
         "col_name": "Ф.И.О",
         "col_group": "Группа",
+        "col_subject": "Предмет",
         "col_status": "Статус",
         "col_score": "Правильные ответы",
         "col_percent": "Процент (%)",
@@ -282,7 +398,7 @@ elif st.session_state.auth_role == "admin":
 
     tab1, tab2, tab3, tab4 = st.tabs([
         T["tab_students"],
-        T["tab_questions"],
+        T["tab_subjects_q"],
         T["tab_results"],
         T["tab_security"],
     ])
@@ -324,8 +440,68 @@ elif st.session_state.auth_role == "admin":
                 st.rerun()
 
     with tab2:
+        st.markdown(f"#### {T['manage_subjects']}")
+        col_add_s, col_ren_s, col_del_s = st.columns(3)
+
+        with col_add_s:
+            with st.form("add_subject_form", clear_on_submit=True):
+                new_subj = st.text_input(T["new_subject_name"])
+                add_s_btn = st.form_submit_button(f"➕ {T['add_subject_btn']}")
+                if add_s_btn:
+                    clean_s = new_subj.strip()
+                    if not clean_s:
+                        st.warning(T["subject_empty"])
+                    elif clean_s in data["subjects"]:
+                        st.warning(T["subject_exists"])
+                    else:
+                        data["subjects"].append(clean_s)
+                        save_data(data)
+                        st.success(T["saved_msg"])
+                        st.rerun()
+
+        with col_ren_s:
+            with st.form("rename_subject_form", clear_on_submit=True):
+                st.caption(T["rename_subject_title"])
+                old_subj = st.selectbox(T["select_old_subject"], data["subjects"])
+                updated_subj = st.text_input(T["new_renamed_subject"])
+                ren_s_btn = st.form_submit_button(f"✏️ {T['rename_btn']}")
+                if ren_s_btn:
+                    clean_new = updated_subj.strip()
+                    if not clean_new:
+                        st.warning(T["subject_empty"])
+                    elif clean_new != old_subj and clean_new in data["subjects"]:
+                        st.warning(T["subject_exists"])
+                    else:
+                        data["subjects"] = [
+                            clean_new if s == old_subj else s for s in data["subjects"]
+                        ]
+                        for q in data["questions"]:
+                            if q.get("subject") == old_subj:
+                                q["subject"] = clean_new
+                        for r in data["results"]:
+                            if r.get("subject") == old_subj:
+                                r["subject"] = clean_new
+                        save_data(data)
+                        st.success(T["renamed_msg"])
+                        st.rerun()
+
+        with col_del_s:
+            st.caption(T["delete_subject_title"])
+            st.caption(T["del_subject_warning"])
+            if len(data["subjects"]) > 1:
+                del_subj = st.selectbox(T["subject_select"], data["subjects"], key="del_subj_box")
+                if st.button(f"🗑️ {T['delete']}", key="del_subj_btn"):
+                    data["subjects"] = [s for s in data["subjects"] if s != del_subj]
+                    data["questions"] = [q for q in data["questions"] if q.get("subject") != del_subj]
+                    data["results"] = [r for r in data["results"] if r.get("subject") != del_subj]
+                    save_data(data)
+                    st.rerun()
+
+        st.divider()
+
         st.markdown(f"#### {T['add_question']}")
         with st.form("add_q_form", clear_on_submit=True):
+            q_subject = st.selectbox(T["subject_select"], data["subjects"])
             q_uz = st.text_area(T["q_uz"])
             q_ru = st.text_area(T["q_ru"])
 
@@ -348,6 +524,7 @@ elif st.session_state.auth_role == "admin":
 
             if q_sub and (q_uz or q_ru):
                 data["questions"].append({
+                    "subject": q_subject,
                     "q_uz": q_uz if q_uz else q_ru,
                     "q_ru": q_ru if q_ru else q_uz,
                     "options_uz": {"A": uz_a, "B": uz_b, "C": uz_c, "D": uz_d},
@@ -363,65 +540,93 @@ elif st.session_state.auth_role == "admin":
                 st.success(T["saved_msg"])
                 st.rerun()
 
-        st.markdown(f"#### {T['questions_list']} ({len(data['questions'])})")
-        for idx, q in enumerate(data["questions"]):
-            with st.expander(f"{idx+1}. {q['q_uz']} / {q['q_ru']}"):
+        st.divider()
+
+        filter_subj_q = st.selectbox(
+            T["subject_filter"],
+            [T["all_subjects"]] + data["subjects"],
+            key="filter_q_subject",
+        )
+        filtered_questions = [
+            (orig_idx, q)
+            for orig_idx, q in enumerate(data["questions"])
+            if filter_subj_q == T["all_subjects"] or q.get("subject") == filter_subj_q
+        ]
+
+        st.markdown(f"#### {T['questions_list']} ({len(filtered_questions)})")
+        for display_num, (orig_idx, q) in enumerate(filtered_questions, start=1):
+            subj_label = q.get("subject", data["subjects"][0])
+            with st.expander(f"{display_num}. [{subj_label}] {q['q_uz']} / {q['q_ru']}"):
                 st.write("UZ:", q["options_uz"])
                 st.write("RU:", q["options_ru"])
                 st.write(f"**{T['correct_opt']}: {q['correct']}**")
-                if st.button(f"{T['delete']} #{idx+1}", key=f"del_q_{idx}"):
-                    data["questions"].pop(idx)
+                if st.button(f"{T['delete']} #{display_num}", key=f"del_q_{orig_idx}"):
+                    data["questions"].pop(orig_idx)
                     save_data(data)
                     st.rerun()
 
     with tab3:
         groups = sorted(list(set(s["group"] for s in data["students"])))
-        selected_group = st.selectbox(T["group_filter"], [T["all_groups"]] + groups)
+        f_col1, f_col2 = st.columns(2)
+        selected_group = f_col1.selectbox(T["group_filter"], [T["all_groups"]] + groups)
+        selected_subject_res = f_col2.selectbox(
+            T["subject_filter"],
+            [T["all_subjects"]] + data["subjects"],
+            key="res_subj_filter",
+        )
 
-        report_rows = []
-        for st_item in data["students"]:
-            if selected_group != T["all_groups"] and st_item["group"] != selected_group:
-                continue
-            res = next((r for r in data["results"] if r["login"] == st_item["login"]), None)
-            if res:
-                report_rows.append({
-                    T["col_name"]: st_item["name"],
-                    T["col_group"]: st_item["group"],
-                    T["col_status"]: T["status_passed"],
-                    T["col_score"]: f"{res['score']} / {res['total']}",
-                    T["col_percent"]: res["percent"],
-                    T["col_date"]: res["date"],
-                })
-            else:
-                report_rows.append({
-                    T["col_name"]: st_item["name"],
-                    T["col_group"]: st_item["group"],
-                    T["col_status"]: T["status_not_passed"],
-                    T["col_score"]: "-",
-                    T["col_percent"]: 0.0,
-                    T["col_date"]: "-",
-                })
+        groups_to_render = groups if selected_group == T["all_groups"] else [selected_group]
+        default_subj = data["subjects"][0] if data.get("subjects") else "Umumiy fan"
 
-        if report_rows:
-            df_report = pd.DataFrame(report_rows)
-            passed_df = df_report[df_report[T["col_status"]] == T["status_passed"]]
-            avg_pct = round(passed_df[T["col_percent"]].mean(), 1) if not passed_df.empty else 0.0
+        if not groups_to_render:
+            st.info(T["no_students_in_group"])
+        else:
+            for g_idx, grp_name in enumerate(groups_to_render):
+                grp_students = [s for s in data["students"] if s["group"] == grp_name]
+                df_grp = build_group_report_df(
+                    group_students=grp_students,
+                    results=data["results"],
+                    selected_subject=selected_subject_res,
+                    default_subj=default_subj,
+                    T=T,
+                )
 
-            m1, m2, m3 = st.columns(3)
-            m1.metric(T["group_avg"], f"{avg_pct}%")
-            m2.metric(T["passed_count"], len(passed_df))
-            m3.metric(T["not_passed_count"], len(df_report) - len(passed_df))
+                with st.container(border=True):
+                    st.markdown(f"### 👥 {grp_name} — {T['group_window']}")
+                    if df_grp.empty:
+                        st.info(T["no_students_in_group"])
+                    else:
+                        passed_df = df_grp[df_grp[T["col_status"]] == T["status_passed"]]
+                        avg_pct = round(passed_df[T["col_percent"]].mean(), 1) if not passed_df.empty else 0.0
 
-            st.dataframe(df_report, use_container_width=True)
+                        m1, m2, m3 = st.columns(3)
+                        m1.metric(T["group_avg"], f"{avg_pct}%")
+                        m2.metric(T["passed_count"], len(passed_df))
+                        m3.metric(T["not_passed_count"], len(df_grp) - len(passed_df))
 
-            csv_data = df_report.to_csv(index=False).encode("utf-8-sig")
-            st.download_button(
-                label=T["download_doc"],
-                data=csv_data,
-                file_name=f"test_natijalari_{datetime.now().strftime('%Y%m%d_%H%M')}.csv",
-                mime="text/csv",
-            )
+                        st.dataframe(df_grp, use_container_width=True)
+
+                        csv_data = df_grp.to_csv(index=False).encode("utf-8-sig")
+                        safe_grp_slug = "".join(ch if ch.isalnum() else "_" for ch in grp_name).strip("_") or "guruh"
+                        st.download_button(
+                            label=T["download_doc"],
+                            data=csv_data,
+                            file_name=f"natijalar_{safe_grp_slug}_{datetime.now().strftime('%Y%m%d_%H%M')}.csv",
+                            mime="text/csv",
+                            key=f"dl_grp_{g_idx}_{safe_grp_slug}",
+                        )
+
             st.info(T["print_tip"])
+
+        st.divider()
+        json_bytes = json.dumps(data, ensure_ascii=False, indent=4).encode("utf-8")
+        st.download_button(
+            label=T["download_json"],
+            data=json_bytes,
+            file_name=DB_FILE,
+            mime="application/json",
+        )
+        st.caption(T["json_tip"])
 
     with tab4:
         st.markdown(f"#### {T['change_pass_title']}")
@@ -455,27 +660,36 @@ elif st.session_state.auth_role == "student":
             st.session_state.current_student = None
             st.rerun()
 
-    existing_res = next((r for r in data["results"] if r["login"] == student["login"]), None)
+    chosen_subject = st.selectbox(T["choose_test_subject"], data["subjects"])
+    subject_questions = [q for q in data["questions"] if q.get("subject") == chosen_subject]
+
+    existing_res = next(
+        (
+            r for r in data["results"]
+            if r["login"] == student["login"] and r.get("subject") == chosen_subject
+        ),
+        None,
+    )
 
     if existing_res:
         st.success(T["already_taken"])
         st.metric(
-            label=T["your_score"],
+            label=f"{T['your_score']} ({chosen_subject})",
             value=f"{existing_res['score']} / {existing_res['total']} ({existing_res['percent']}%)",
         )
-    elif not data["questions"]:
+    elif not subject_questions:
         st.warning(T["no_questions"])
     else:
-        with st.form("student_test_form"):
+        with st.form(f"student_test_form_{chosen_subject}"):
             user_answers = {}
-            for idx, q in enumerate(data["questions"]):
+            for idx, q in enumerate(subject_questions):
                 q_text = q["q_uz"] if st.session_state.lang == "uz" else q["q_ru"]
                 opts = q["options_uz"] if st.session_state.lang == "uz" else q["options_ru"]
 
                 st.markdown(f"**{idx+1}. {q_text}**")
                 options_display = [f"{k}) {v}" for k, v in opts.items()]
                 choice = st.radio(
-                    label=f"q_{idx}",
+                    label=f"q_{chosen_subject}_{idx}",
                     options=options_display,
                     label_visibility="collapsed",
                     index=None,
@@ -486,8 +700,8 @@ elif st.session_state.auth_role == "student":
             submit_btn = st.form_submit_button(T["submit_test"], use_container_width=True)
             if submit_btn:
                 score = 0
-                total = len(data["questions"])
-                for idx, q in enumerate(data["questions"]):
+                total = len(subject_questions)
+                for idx, q in enumerate(subject_questions):
                     if user_answers.get(idx) == q["correct"]:
                         score += 1
                 percent = round((score / total) * 100, 1)
@@ -495,6 +709,7 @@ elif st.session_state.auth_role == "student":
                     "login": student["login"],
                     "name": student["name"],
                     "group": student["group"],
+                    "subject": chosen_subject,
                     "score": score,
                     "total": total,
                     "percent": percent,
