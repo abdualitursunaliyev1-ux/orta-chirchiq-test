@@ -1,24 +1,27 @@
-import streamlit as st
-import pandas as pd
+import hashlib
 import json
 import os
-import hashlib
 import secrets
+from typing import Optional
 from datetime import datetime
+import pandas as pd
+import streamlit as st
+from supabase import Client, create_client
 
 st.set_page_config(page_title="Onlayn Test Platformasi", page_icon="🎓", layout="wide")
 
 DB_FILE = "platform_data.json"
+STORE_KEY = "main_data"
 
 
-def hash_password(password: str, salt: str | None = None) -> dict:
+def hash_password(password: str, salt: Optional[str] = None) -> dict:
     if salt is None:
         salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
     return {"salt": salt, "hash": digest}
 
 
-def verify_password(password: str, auth_record: dict | None) -> bool:
+def verify_password(password: str, auth_record: Optional[dict]) -> bool:
     if not auth_record or not isinstance(auth_record, dict):
         return False
     salt = auth_record.get("salt")
@@ -29,7 +32,30 @@ def verify_password(password: str, auth_record: dict | None) -> bool:
     return secrets.compare_digest(computed, expected_hash)
 
 
-def load_data() -> dict:
+@st.cache_resource
+def get_supabase_client() -> Optional[Client]:
+    url = ""
+    key = ""
+    try:
+        url = str(st.secrets.get("SUPABASE_URL", "") or "").strip()
+        key = str(st.secrets.get("SUPABASE_KEY", "") or "").strip()
+    except Exception:
+        pass
+
+    if not url:
+        url = os.getenv("SUPABASE_URL", "").strip()
+    if not key:
+        key = os.getenv("SUPABASE_KEY", "").strip()
+
+    if url and key:
+        try:
+            return create_client(url, key)
+        except Exception as e:
+            st.warning(f"Supabase ulanishida xatolik: {e}")
+    return None
+
+
+def _normalize_data(raw_loaded: Optional[dict]) -> dict:
     default_data = {
         "admin_auth": None,
         "subjects": ["Umumiy fan"],
@@ -37,34 +63,82 @@ def load_data() -> dict:
         "questions": [],
         "results": [],
     }
+    loaded = dict(raw_loaded) if isinstance(raw_loaded, dict) else {}
+
+    for k, v in default_data.items():
+        if k not in loaded:
+            loaded[k] = v
+
+    default_subj = loaded["subjects"][0] if loaded.get("subjects") else "Umumiy fan"
+    if not loaded.get("subjects"):
+        loaded["subjects"] = [default_subj]
+
+    for q in loaded.get("questions", []):
+        if not q.get("subject"):
+            q["subject"] = default_subj
+        elif q["subject"] not in loaded["subjects"]:
+            loaded["subjects"].append(q["subject"])
+
+    for r in loaded.get("results", []):
+        if not r.get("subject"):
+            r["subject"] = default_subj
+
+    return loaded
+
+
+def load_data() -> dict:
+    sb = get_supabase_client()
+
+    if sb is not None:
+        try:
+            res = (
+                sb.table("platform_store")
+                .select("value")
+                .eq("key", STORE_KEY)
+                .limit(1)
+                .execute()
+            )
+            if res.data and len(res.data) > 0:
+                val = res.data[0].get("value")
+                if isinstance(val, str):
+                    val = json.loads(val)
+                return _normalize_data(val)
+        except Exception as e:
+            st.warning(f"Supabase'dan o'qishda xatolik, lokal fayl tekshirilmoqda: {e}")
+
     if os.path.exists(DB_FILE):
-        with open(DB_FILE, "r", encoding="utf-8") as f:
-            loaded = json.load(f)
-            for k, v in default_data.items():
-                if k not in loaded:
-                    loaded[k] = v
+        try:
+            with open(DB_FILE, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            return _normalize_data(loaded)
+        except Exception:
+            pass
 
-            default_subj = loaded["subjects"][0] if loaded.get("subjects") else "Umumiy fan"
-            if not loaded.get("subjects"):
-                loaded["subjects"] = [default_subj]
-
-            for q in loaded.get("questions", []):
-                if not q.get("subject"):
-                    q["subject"] = default_subj
-                elif q["subject"] not in loaded["subjects"]:
-                    loaded["subjects"].append(q["subject"])
-
-            for r in loaded.get("results", []):
-                if not r.get("subject"):
-                    r["subject"] = default_subj
-
-            return loaded
-    return default_data
+    return _normalize_data(None)
 
 
 def save_data(data: dict) -> None:
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
+    normalized = _normalize_data(data)
+    sb = get_supabase_client()
+
+    if sb is not None:
+        try:
+            sb.table("platform_store").upsert(
+                {
+                    "key": STORE_KEY,
+                    "value": normalized,
+                    "updated_at": datetime.utcnow().isoformat() + "Z",
+                },
+                on_conflict="key",
+            ).execute()
+        except Exception as e:
+            st.error(f"Supabase'ga saqlashda xatolik: {e}")
+
+    try:
+        with open(DB_FILE, "w", encoding="utf-8") as f:
+            json.dump(normalized, f, ensure_ascii=False, indent=4)
+    except Exception:
+        pass
 
 
 def build_group_report_df(group_students: list[dict], results: list[dict], selected_subject: str, default_subj: str, T: dict) -> pd.DataFrame:
@@ -200,7 +274,7 @@ TEXTS = {
         "status_not_passed": "❌ Topshirmagan",
         "download_doc": "📥 Ushbu guruh natijalarini yuklab olish (CSV/Excel)",
         "download_json": "💾 Bazani saqlash uchun yuklab olish (platform_data.json)",
-        "json_tip": "Yangi fanlar va testlar GitHub’da doimiy saqlanishi uchun yuklab olingan `platform_data.json` faylini omborga yuklang.",
+        "json_tip": "Ma'lumotlar Supabase bulut bazasida avtomatik saqlanadi; zaxira nusxa uchun JSON faylni ham yuklab olishingiz mumkin.",
         "print_tip": "🖨️ PDF/Qog'ozga chiqarish uchun klaviaturada Ctrl + P tugmasini bosing.",
         "group_avg": "Guruh o'rtacha ko'rsatkichi",
         "passed_count": "Topshirganlar",
@@ -292,7 +366,7 @@ TEXTS = {
         "status_not_passed": "❌ Не сдал(а)",
         "download_doc": "📥 Скачать результаты группы (CSV/Excel)",
         "download_json": "💾 Скачать базу для сохранения (platform_data.json)",
-        "json_tip": "Чтобы новые предметы и вопросы сохранялись в GitHub, загрузите скачанный `platform_data.json` в репозиторий.",
+        "json_tip": "Данные автоматически сохраняются в облачной базе Supabase; при необходимости можно скачать резервную копию в JSON.",
         "print_tip": "🖨️ Для печати или сохранения в PDF нажмите Ctrl + P на клавиатуре.",
         "group_avg": "Средний показатель группы",
         "passed_count": "Сдали тест",
