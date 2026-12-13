@@ -3,9 +3,11 @@ import json
 import os
 import random
 import secrets
+import socket
 import time
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
 
 import pandas as pd
 import streamlit as st
@@ -66,6 +68,18 @@ def number_df_from_one(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _is_host_resolvable(url: str) -> bool:
+    try:
+        parsed = urlparse(url if "://" in url else f"https://{url}")
+        host = parsed.hostname
+        if not host:
+            return False
+        socket.getaddrinfo(host, 443)
+        return True
+    except Exception:
+        return False
+
+
 @st.cache_resource
 def get_supabase_client() -> Optional[Client]:
     url = ""
@@ -82,6 +96,11 @@ def get_supabase_client() -> Optional[Client]:
         key = os.getenv("SUPABASE_KEY", "").strip()
 
     if url and key:
+        if not _is_host_resolvable(url):
+            st.warning(
+                f"Supabase manzili topilmadi ({url}). Secrets ichidagi SUPABASE_URL yoki Supabase loyihasi holatini tekshiring."
+            )
+            return None
         try:
             return create_client(url, key)
         except Exception as e:
@@ -415,12 +434,13 @@ def finalize_and_save_test(
     percent = round((score / total) * 100, 1) if total > 0 else 0.0
     grade = calculate_grade(score, total)
     passed = is_grade_passed(grade)
+    default_group_label = "O'qituvchi" if user_role == "teacher" else ""
 
     record = {
         "role": user_role,
         "login": user_info["login"],
         "name": user_info["name"],
-        "group": user_info.get("group", T_ROLE_TEACHER_TAG := "O'qituvchi" if user_role == "teacher" else ""),
+        "group": user_info.get("group", default_group_label),
         "subject": subject_name,
         "attempt_num": attempt_num,
         "score": score,
