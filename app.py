@@ -1,9 +1,12 @@
 import hashlib
 import json
 import os
+import random
 import secrets
-from typing import Optional
+import time
 from datetime import datetime
+from typing import Optional
+
 import pandas as pd
 import streamlit as st
 from supabase import Client, create_client
@@ -12,12 +15,17 @@ st.set_page_config(page_title="Onlayn Test Platformasi", page_icon="🎓", layou
 
 DB_FILE = "platform_data.json"
 STORE_KEY = "main_data"
+TEST_DURATION_SECONDS = 70 * 60  # 70 daqiqa = 4200 soniya
+MAX_QUESTIONS_PER_TEST = 30
+MAX_RETAKES = 2  # Asosiy urinishdan tashqari maksimal 2 marta qayta topshirish
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> dict:
     if salt is None:
         salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+    ).hex()
     return {"salt": salt, "hash": digest}
 
 
@@ -30,6 +38,32 @@ def verify_password(password: str, auth_record: Optional[dict]) -> bool:
         return False
     computed = hash_password(password, salt)["hash"]
     return secrets.compare_digest(computed, expected_hash)
+
+
+def calculate_grade(score: int, total: int) -> int:
+    if total <= 0:
+        return 2
+    scaled = round((score / total) * 30) if total != 30 else score
+    if scaled >= 28:
+        return 5
+    if scaled >= 24:
+        return 4
+    if scaled >= 21:
+        return 3
+    return 2
+
+
+def is_grade_passed(grade: int) -> bool:
+    return grade >= 3
+
+
+def number_df_from_one(df: pd.DataFrame) -> pd.DataFrame:
+    """Jadvalning tartib raqamini (index) 1 dan boshlab raqamlaydi."""
+    if df.empty:
+        return df
+    out = df.copy()
+    out.index = range(1, len(out) + 1)
+    return out
 
 
 @st.cache_resource
@@ -60,6 +94,7 @@ def _normalize_data(raw_loaded: Optional[dict]) -> dict:
         "admin_auth": None,
         "subjects": ["Umumiy fan"],
         "students": [],
+        "teachers": [],
         "questions": [],
         "results": [],
     }
@@ -69,9 +104,15 @@ def _normalize_data(raw_loaded: Optional[dict]) -> dict:
         if k not in loaded:
             loaded[k] = v
 
-    default_subj = loaded["subjects"][0] if loaded.get("subjects") else "Umumiy fan"
-    if not loaded.get("subjects"):
-        loaded["subjects"] = [default_subj]
+    if not isinstance(loaded.get("subjects"), list) or not loaded["subjects"]:
+        loaded["subjects"] = ["Umumiy fan"]
+    default_subj = loaded["subjects"][0]
+
+    for t_item in loaded.get("teachers", []):
+        if not t_item.get("subject"):
+            t_item["subject"] = default_subj
+        elif t_item["subject"] not in loaded["subjects"]:
+            loaded["subjects"].append(t_item["subject"])
 
     for q in loaded.get("questions", []):
         if not q.get("subject"):
@@ -82,6 +123,16 @@ def _normalize_data(raw_loaded: Optional[dict]) -> dict:
     for r in loaded.get("results", []):
         if not r.get("subject"):
             r["subject"] = default_subj
+        if not r.get("role"):
+            r["role"] = "student"
+        score = int(r.get("score", 0))
+        total = int(r.get("total", MAX_QUESTIONS_PER_TEST) or MAX_QUESTIONS_PER_TEST)
+        if "grade" not in r:
+            r["grade"] = calculate_grade(score, total)
+        if "passed" not in r:
+            r["passed"] = is_grade_passed(int(r["grade"]))
+        if "attempt_num" not in r:
+            r["attempt_num"] = 1
 
     return loaded
 
@@ -141,62 +192,247 @@ def save_data(data: dict) -> None:
         pass
 
 
-def build_group_report_df(group_students: list[dict], results: list[dict], selected_subject: str, default_subj: str, T: dict) -> pd.DataFrame:
+def format_attempt_label(attempt_num: int, T: dict) -> str:
+    if attempt_num <= 1:
+        return T["attempt_1"]
+    return T["attempt_retake"].format(n=attempt_num - 1)
+
+
+def format_grade_label(grade: int, T: dict) -> str:
+    return T["grade_fmt"].format(g=grade)
+
+
+def build_group_report_df(
+    group_students: list[dict],
+    results: list[dict],
+    selected_subject: str,
+    default_subj: str,
+    T: dict,
+) -> pd.DataFrame:
     rows = []
-    if selected_subject == T["all_subjects"]:
-        for st_item in group_students:
-            st_results = [r for r in results if r["login"] == st_item["login"]]
-            if st_results:
-                for res in st_results:
-                    rows.append({
-                        T["col_name"]: st_item["name"],
-                        T["col_group"]: st_item["group"],
-                        T["col_subject"]: res.get("subject", default_subj),
-                        T["col_status"]: T["status_passed"],
-                        T["col_score"]: f"{res['score']} / {res['total']}",
-                        T["col_percent"]: res["percent"],
-                        T["col_date"]: res["date"],
-                    })
-            else:
+    student_results_only = [r for r in results if r.get("role", "student") == "student"]
+
+    def append_student_results(st_item: dict, st_results: list[dict], subj_label: str):
+        if st_results:
+            sorted_res = sorted(st_results, key=lambda x: (x.get("attempt_num", 1), x.get("date", "")))
+            for res in sorted_res:
+                score = int(res.get("score", 0))
+                total = int(res.get("total", MAX_QUESTIONS_PER_TEST))
+                wrong = max(0, total - score)
+                grade = int(res.get("grade", calculate_grade(score, total)))
+                passed = bool(res.get("passed", is_grade_passed(grade)))
+                att_num = int(res.get("attempt_num", 1))
                 rows.append({
                     T["col_name"]: st_item["name"],
                     T["col_group"]: st_item["group"],
-                    T["col_subject"]: "-",
-                    T["col_status"]: T["status_not_passed"],
-                    T["col_score"]: "-",
-                    T["col_percent"]: 0.0,
-                    T["col_date"]: "-",
-                })
-    else:
-        for st_item in group_students:
-            res = next(
-                (
-                    r for r in results
-                    if r["login"] == st_item["login"] and r.get("subject") == selected_subject
-                ),
-                None,
-            )
-            if res:
-                rows.append({
-                    T["col_name"]: st_item["name"],
-                    T["col_group"]: st_item["group"],
-                    T["col_subject"]: selected_subject,
-                    T["col_status"]: T["status_passed"],
-                    T["col_score"]: f"{res['score']} / {res['total']}",
+                    T["col_subject"]: res.get("subject", subj_label),
+                    T["col_attempt"]: format_attempt_label(att_num, T),
+                    T["col_status"]: T["status_passed"] if passed else T["status_not_passed"],
+                    T["col_grade"]: format_grade_label(grade, T),
+                    T["col_correct"]: score,
+                    T["col_wrong"]: wrong,
                     T["col_percent"]: res["percent"],
                     T["col_date"]: res["date"],
                 })
-            else:
+        else:
+            rows.append({
+                T["col_name"]: st_item["name"],
+                T["col_group"]: st_item["group"],
+                T["col_subject"]: subj_label,
+                T["col_attempt"]: "-",
+                T["col_status"]: T["status_not_passed"],
+                T["col_grade"]: "-",
+                T["col_correct"]: "-",
+                T["col_wrong"]: "-",
+                T["col_percent"]: 0.0,
+                T["col_date"]: "-",
+            })
+
+    if selected_subject == T["all_subjects"]:
+        for st_item in group_students:
+            st_results = [r for r in student_results_only if r["login"] == st_item["login"]]
+            append_student_results(st_item, st_results, default_subj if not st_results else "-")
+    else:
+        for st_item in group_students:
+            st_results = [
+                r for r in student_results_only
+                if r["login"] == st_item["login"] and r.get("subject") == selected_subject
+            ]
+            append_student_results(st_item, st_results, selected_subject)
+
+    return number_df_from_one(pd.DataFrame(rows))
+
+
+def build_teacher_report_df(
+    teachers: list[dict],
+    results: list[dict],
+    selected_subject: str,
+    T: dict,
+) -> pd.DataFrame:
+    rows = []
+    teacher_results_only = [r for r in results if r.get("role") == "teacher"]
+
+    filtered_teachers = [
+        t for t in teachers
+        if selected_subject == T["all_subjects"] or t.get("subject") == selected_subject
+    ]
+
+    for t_item in filtered_teachers:
+        t_subj = t_item.get("subject", "")
+        t_res = [
+            r for r in teacher_results_only
+            if r["login"] == t_item["login"] and r.get("subject") == t_subj
+        ]
+        if t_res:
+            sorted_res = sorted(t_res, key=lambda x: (x.get("attempt_num", 1), x.get("date", "")))
+            for res in sorted_res:
+                score = int(res.get("score", 0))
+                total = int(res.get("total", MAX_QUESTIONS_PER_TEST))
+                wrong = max(0, total - score)
+                grade = int(res.get("grade", calculate_grade(score, total)))
+                passed = bool(res.get("passed", is_grade_passed(grade)))
+                att_num = int(res.get("attempt_num", 1))
                 rows.append({
-                    T["col_name"]: st_item["name"],
-                    T["col_group"]: st_item["group"],
-                    T["col_subject"]: selected_subject,
-                    T["col_status"]: T["status_not_passed"],
-                    T["col_score"]: "-",
-                    T["col_percent"]: 0.0,
-                    T["col_date"]: "-",
+                    T["col_name"]: t_item["name"],
+                    T["col_subject"]: t_subj,
+                    T["col_attempt"]: format_attempt_label(att_num, T),
+                    T["col_status"]: T["status_passed"] if passed else T["status_not_passed"],
+                    T["col_grade"]: format_grade_label(grade, T),
+                    T["col_correct"]: score,
+                    T["col_wrong"]: wrong,
+                    T["col_percent"]: res["percent"],
+                    T["col_date"]: res["date"],
                 })
-    return pd.DataFrame(rows)
+        else:
+            rows.append({
+                T["col_name"]: t_item["name"],
+                T["col_subject"]: t_subj,
+                T["col_attempt"]: "-",
+                T["col_status"]: T["status_not_passed"],
+                T["col_grade"]: "-",
+                T["col_correct"]: "-",
+                T["col_wrong"]: "-",
+                T["col_percent"]: 0.0,
+                T["col_date"]: "-",
+            })
+
+    return number_df_from_one(pd.DataFrame(rows))
+
+
+def compute_group_pass_fail_rates(
+    group_students: list[dict],
+    results: list[dict],
+    selected_subject: str,
+    T: dict,
+) -> tuple[float, float, int, int]:
+    total_students = len(group_students)
+    if total_students == 0:
+        return 0.0, 0.0, 0, 0
+
+    student_results_only = [r for r in results if r.get("role", "student") == "student"]
+    passed_students = 0
+    for st_item in group_students:
+        if selected_subject == T["all_subjects"]:
+            st_res = [r for r in student_results_only if r["login"] == st_item["login"]]
+        else:
+            st_res = [
+                r for r in student_results_only
+                if r["login"] == st_item["login"] and r.get("subject") == selected_subject
+            ]
+
+        if st_res:
+            best_res = max(
+                st_res,
+                key=lambda r: (
+                    int(r.get("grade", calculate_grade(int(r.get("score", 0)), int(r.get("total", 1))))),
+                    int(r.get("score", 0)),
+                ),
+            )
+            best_grade = int(
+                best_res.get("grade", calculate_grade(int(best_res.get("score", 0)), int(best_res.get("total", 1))))
+            )
+            if is_grade_passed(best_grade):
+                passed_students += 1
+
+    not_passed_students = total_students - passed_students
+    passed_pct = round((passed_students / total_students) * 100, 1)
+    not_passed_pct = round((not_passed_students / total_students) * 100, 1)
+    return passed_pct, not_passed_pct, passed_students, not_passed_students
+
+
+def prepare_shuffled_questions(subject_questions: list[dict], limit: int = MAX_QUESTIONS_PER_TEST) -> list[dict]:
+    pool = list(subject_questions)
+    random.shuffle(pool)
+    selected = pool[: min(limit, len(pool))]
+
+    prepared = []
+    keys = ["A", "B", "C", "D"]
+    for q in selected:
+        correct_key = q.get("correct", "A")
+        opts_uz = q.get("options_uz", {})
+        opts_ru = q.get("options_ru", {})
+
+        shuffled_keys = list(keys)
+        random.shuffle(shuffled_keys)
+
+        new_opts_uz = {}
+        new_opts_ru = {}
+        new_correct = "A"
+
+        for new_k, old_k in zip(keys, shuffled_keys):
+            new_opts_uz[new_k] = opts_uz.get(old_k, "")
+            new_opts_ru[new_k] = opts_ru.get(old_k, opts_uz.get(old_k, ""))
+            if old_k == correct_key:
+                new_correct = new_k
+
+        prepared.append({
+            "subject": q.get("subject", ""),
+            "q_uz": q.get("q_uz", ""),
+            "q_ru": q.get("q_ru", ""),
+            "options_uz": new_opts_uz,
+            "options_ru": new_opts_ru,
+            "correct": new_correct,
+        })
+    return prepared
+
+
+def finalize_and_save_test(
+    user_info: dict,
+    user_role: str,
+    subject_name: str,
+    attempt_num: int,
+    prepared_questions: list[dict],
+    answers_map: dict,
+    data: dict,
+) -> dict:
+    total = len(prepared_questions)
+    score = 0
+    for idx, q in enumerate(prepared_questions):
+        chosen = answers_map.get(f"q_{idx}")
+        if chosen == q.get("correct"):
+            score += 1
+
+    percent = round((score / total) * 100, 1) if total > 0 else 0.0
+    grade = calculate_grade(score, total)
+    passed = is_grade_passed(grade)
+
+    record = {
+        "role": user_role,
+        "login": user_info["login"],
+        "name": user_info["name"],
+        "group": user_info.get("group", T_ROLE_TEACHER_TAG := "O'qituvchi" if user_role == "teacher" else ""),
+        "subject": subject_name,
+        "attempt_num": attempt_num,
+        "score": score,
+        "total": total,
+        "percent": percent,
+        "grade": grade,
+        "passed": passed,
+        "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    data["results"].append(record)
+    save_data(data)
+    return record
 
 
 data = load_data()
@@ -206,6 +442,7 @@ TEXTS = {
         "title": "🎓 Onlayn Test Platformasi",
         "role_select": "Kirish turini tanlang:",
         "role_student": "O'quvchi",
+        "role_teacher": "O'qituvchi",
         "role_admin": "Admin",
         "login": "Login",
         "password": "Parol",
@@ -222,6 +459,7 @@ TEXTS = {
         "pass_set_success": "Admin paroli xavfsiz o'rnatildi!",
         "admin_panel": "Administrator Boshqaruv Paneli",
         "tab_students": "👥 O'quvchilar va Parollar",
+        "tab_teachers": "👨‍🏫 O'qituvchilar",
         "tab_subjects_q": "📚 Fanlar va Test Savollari",
         "tab_results": "📊 Natijalar va Hujjatlar",
         "tab_security": "🔐 Xavfsizlik (Parol)",
@@ -237,6 +475,15 @@ TEXTS = {
         "st_group": "Guruh nomi (Masalan: 101-guruh)",
         "st_login": "O'quvchi logini",
         "st_pass": "O'quvchi paroli",
+        "add_teacher": "Yangi o'qituvchi tayinlash",
+        "tr_name": "O'qituvchi F.I.Sh (Masalan: Tursunov Sardor)",
+        "tr_subject": "Biriktiriladigan fan",
+        "tr_login": "O'qituvchi logini",
+        "tr_pass": "O'qituvchi paroli",
+        "teachers_list": "Ro'yxatdan o'tgan o'qituvchilar",
+        "no_teachers": "Hozircha o'qituvchilar kiritilmagan.",
+        "teachers_results_window": "👨‍🏫 O'qituvchilar test natijalari",
+        "download_teacher_doc": "📥 O'qituvchilar natijalarini yuklab olish (CSV/Excel)",
         "save_btn": "Saqlash",
         "saved_msg": "Muvaffaqiyatli saqlandi!",
         "exists_msg": "Bu login band! Boshqa login kiriting.",
@@ -271,26 +518,40 @@ TEXTS = {
         "no_students_in_group": "Ushbu guruhda o'quvchilar mavjud emas.",
         "subject_filter": "Fanni tanlang:",
         "status_passed": "✅ Topshirgan",
-        "status_not_passed": "❌ Topshirmagan",
+        "status_not_passed": "❌ Topshirolmagan",
         "download_doc": "📥 Ushbu guruh natijalarini yuklab olish (CSV/Excel)",
         "download_json": "💾 Bazani saqlash uchun yuklab olish (platform_data.json)",
         "json_tip": "Ma'lumotlar Supabase bulut bazasida avtomatik saqlanadi; zaxira nusxa uchun JSON faylni ham yuklab olishingiz mumkin.",
         "print_tip": "🖨️ PDF/Qog'ozga chiqarish uchun klaviaturada Ctrl + P tugmasini bosing.",
-        "group_avg": "Guruh o'rtacha ko'rsatkichi",
-        "passed_count": "Topshirganlar",
-        "not_passed_count": "Topshirmaganlar",
+        "group_avg": "Guruh o'rtacha foizi",
+        "passed_pct_label": "Topshirganlar (%)",
+        "not_passed_pct_label": "Topshirolmaganlar (%)",
+        "grading_rule_info": "Baholash shkalasi (30 savol): 28–30 = 5 baho | 24–27 = 4 baho | 21–23 = 3 baho | ≤20 = 2 baho (topshirolmagan).",
         "student_welcome": "Xush kelibsiz",
         "your_group": "Guruhingiz",
+        "your_subject": "Sizning faningiz",
         "choose_test_subject": "Test topshirish uchun fanni tanlang:",
-        "already_taken": "Siz ushbu fan bo'yicha testni topshirib bo'lgansiz!",
-        "your_score": "Sizning natijangiz",
-        "submit_test": "Testni yakunlash va yuborish",
+        "submit_test": "Testni yakunlash",
+        "start_test": "Testni boshlash (70 daqiqa)",
+        "retake_test": "🔄 Qayta topshirish",
+        "retake_section_title": "🔁 Fan bo'yicha qayta topshirish bo'limi",
         "no_questions": "Tanlangan fan bo'yicha hozircha test savollari kiritilmagan.",
+        "timer_label": "⏳ Qolgan vaqt",
+        "time_expired_msg": "⏰ 70 daqiqalik vaqt tugadi! Test avtomatik yakunlandi va natija saqlandi.",
+        "retakes_left_msg": "Qayta topshirish imkoniyati qoldi: {n} marta (maksimal 2 marta).",
+        "no_retakes_left": "Ushbu fan bo'yicha qayta topshirish limitidan (2 marta) foydalanib bo'ldingiz.",
+        "test_info_banner": "Har bir testda {n} tagacha savol tasodifiy tartibda tushadi. Vaqt: 70 daqiqa.",
+        "attempt_1": "1-urinish",
+        "attempt_retake": "{n}-qayta topshirish",
+        "grade_fmt": "{g} baho",
         "col_name": "F.I.Sh",
         "col_group": "Guruh",
         "col_subject": "Fan",
+        "col_attempt": "Urinish",
         "col_status": "Holati",
-        "col_score": "To'g'ri javoblar",
+        "col_grade": "Baho",
+        "col_correct": "To'g'ri javob",
+        "col_wrong": "Noto'g'ri javob",
         "col_percent": "Foiz (%)",
         "col_date": "Sana",
     },
@@ -298,6 +559,7 @@ TEXTS = {
         "title": "🎓 Онлайн Тест Платформа",
         "role_select": "Выберите роль для входа:",
         "role_student": "Ученик",
+        "role_teacher": "Преподаватель",
         "role_admin": "Админ",
         "login": "Логин",
         "password": "Пароль",
@@ -314,6 +576,7 @@ TEXTS = {
         "pass_set_success": "Пароль администратора успешно сохранён!",
         "admin_panel": "Панель управления администратора",
         "tab_students": "👥 Ученики и пароли",
+        "tab_teachers": "👨‍🏫 Преподаватели",
         "tab_subjects_q": "📚 Предметы и вопросы",
         "tab_results": "📊 Результаты и документы",
         "tab_security": "🔐 Безопасность (Пароль)",
@@ -329,6 +592,15 @@ TEXTS = {
         "st_group": "Название группы (Например: 101-группа)",
         "st_login": "Логин ученика",
         "st_pass": "Пароль ученика",
+        "add_teacher": "Назначить преподавателя",
+        "tr_name": "Ф.И.О преподавателя (Например: Турсунов Сардор)",
+        "tr_subject": "Закреплённый предмет",
+        "tr_login": "Логин преподавателя",
+        "tr_pass": "Пароль преподавателя",
+        "teachers_list": "Зарегистрированные преподаватели",
+        "no_teachers": "Преподаватели пока не добавлены.",
+        "teachers_results_window": "👨‍🏫 Результаты тестов преподавателей",
+        "download_teacher_doc": "📥 Скачать результаты преподавателей (CSV/Excel)",
         "save_btn": "Сохранить",
         "saved_msg": "Успешно сохранено!",
         "exists_msg": "Этот логин занят! Введите другой логин.",
@@ -368,21 +640,35 @@ TEXTS = {
         "download_json": "💾 Скачать базу для сохранения (platform_data.json)",
         "json_tip": "Данные автоматически сохраняются в облачной базе Supabase; при необходимости можно скачать резервную копию в JSON.",
         "print_tip": "🖨️ Для печати или сохранения в PDF нажмите Ctrl + P на клавиатуре.",
-        "group_avg": "Средний показатель группы",
-        "passed_count": "Сдали тест",
-        "not_passed_count": "Не сдали тест",
+        "group_avg": "Средний % группы",
+        "passed_pct_label": "Сдали (%)",
+        "not_passed_pct_label": "Не сдали (%)",
+        "grading_rule_info": "Шкала оценок (30 вопросов): 28–30 = оценка 5 | 24–27 = оценка 4 | 21–23 = оценка 3 | ≤20 = оценка 2 (не сдал).",
         "student_welcome": "Добро пожаловать",
         "your_group": "Ваша группа",
+        "your_subject": "Ваш предмет",
         "choose_test_subject": "Выберите предмет для прохождения теста:",
-        "already_taken": "Вы уже прошли тест по этому предмету!",
-        "your_score": "Ваш результат",
-        "submit_test": "Завершить и отправить тест",
+        "submit_test": "Завершить тест",
+        "start_test": "Начать тест (70 минут)",
+        "retake_test": "🔄 Пересдать тест",
+        "retake_section_title": "🔁 Раздел пересдачи по предмету",
         "no_questions": "По выбранному предмету вопросы пока не добавлены.",
+        "timer_label": "⏳ Оставшееся время",
+        "time_expired_msg": "⏰ Время 70 минут истекло! Тест автоматически завершён и сохранён.",
+        "retakes_left_msg": "Осталось пересдач: {n} (максимум 2).",
+        "no_retakes_left": "Лимит пересдач (2 раза) по этому предмету исчерпан.",
+        "test_info_banner": "В тесте выпадает до {n} случайных вопросов в перемешанном порядке. Время: 70 минут.",
+        "attempt_1": "1-я попытка",
+        "attempt_retake": "{n}-я пересдача",
+        "grade_fmt": "Оценка {g}",
         "col_name": "Ф.И.О",
         "col_group": "Группа",
         "col_subject": "Предмет",
+        "col_attempt": "Попытка",
         "col_status": "Статус",
-        "col_score": "Правильные ответы",
+        "col_grade": "Оценка",
+        "col_correct": "Правильные ответы",
+        "col_wrong": "Неправильные ответы",
         "col_percent": "Процент (%)",
         "col_date": "Дата",
     },
@@ -392,8 +678,14 @@ if "lang" not in st.session_state:
     st.session_state.lang = "uz"
 if "auth_role" not in st.session_state:
     st.session_state.auth_role = None
-if "current_student" not in st.session_state:
-    st.session_state.current_student = None
+if "current_user" not in st.session_state:
+    st.session_state.current_user = None
+if "active_test" not in st.session_state:
+    st.session_state.active_test = None
+if "last_finished_record" not in st.session_state:
+    st.session_state.last_finished_record = None
+if "time_expired_notice" not in st.session_state:
+    st.session_state.time_expired_notice = False
 
 col_title, col_lang = st.columns([4, 1])
 with col_lang:
@@ -415,7 +707,11 @@ st.divider()
 if st.session_state.auth_role is None:
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        role = st.radio(T["role_select"], [T["role_student"], T["role_admin"]], horizontal=True)
+        role = st.radio(
+            T["role_select"],
+            [T["role_student"], T["role_teacher"], T["role_admin"]],
+            horizontal=True,
+        )
 
         if role == T["role_admin"]:
             if data.get("admin_auth") is None:
@@ -445,6 +741,23 @@ if st.session_state.auth_role is None:
                         st.rerun()
                     else:
                         st.error(T["wrong_pass"])
+        elif role == T["role_teacher"]:
+            tr_login = st.text_input(T["login"])
+            tr_pass = st.text_input(T["password"], type="password")
+            if st.button(T["enter_btn"], use_container_width=True):
+                matched_tr = next(
+                    (t for t in data["teachers"] if t["login"] == tr_login and t["password"] == tr_pass),
+                    None,
+                )
+                if matched_tr:
+                    st.session_state.auth_role = "teacher"
+                    st.session_state.current_user = matched_tr
+                    st.session_state.active_test = None
+                    st.session_state.last_finished_record = None
+                    st.session_state.time_expired_notice = False
+                    st.rerun()
+                else:
+                    st.error(T["wrong_pass"])
         else:
             st_login = st.text_input(T["login"])
             st_pass = st.text_input(T["password"], type="password")
@@ -455,7 +768,10 @@ if st.session_state.auth_role is None:
                 )
                 if matched:
                     st.session_state.auth_role = "student"
-                    st.session_state.current_student = matched
+                    st.session_state.current_user = matched
+                    st.session_state.active_test = None
+                    st.session_state.last_finished_record = None
+                    st.session_state.time_expired_notice = False
                     st.rerun()
                 else:
                     st.error(T["wrong_pass"])
@@ -470,8 +786,9 @@ elif st.session_state.auth_role == "admin":
             st.session_state.auth_role = None
             st.rerun()
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab_tr, tab2, tab3, tab4 = st.tabs([
         T["tab_students"],
+        T["tab_teachers"],
         T["tab_subjects_q"],
         T["tab_results"],
         T["tab_security"],
@@ -488,13 +805,14 @@ elif st.session_state.auth_role == "admin":
             submitted = st.form_submit_button(T["save_btn"])
 
             if submitted and name and group and login and password:
-                if any(s["login"] == login for s in data["students"]):
+                clean_login = login.strip()
+                if any(s["login"] == clean_login for s in data["students"]):
                     st.warning(T["exists_msg"])
                 else:
                     data["students"].append({
                         "name": name.strip(),
                         "group": group.strip(),
-                        "login": login.strip(),
+                        "login": clean_login,
                         "password": password.strip(),
                     })
                     save_data(data)
@@ -503,15 +821,64 @@ elif st.session_state.auth_role == "admin":
 
         st.markdown(f"#### {T['students_list']}")
         if data["students"]:
-            df_students = pd.DataFrame(data["students"])
+            df_students = number_df_from_one(pd.DataFrame(data["students"]))
             st.dataframe(df_students, use_container_width=True)
 
             del_login = st.selectbox(T["delete"], [s["login"] for s in data["students"]])
             if st.button(f"🗑️ {T['delete']}"):
                 data["students"] = [s for s in data["students"] if s["login"] != del_login]
-                data["results"] = [r for r in data["results"] if r["login"] != del_login]
+                data["results"] = [
+                    r for r in data["results"]
+                    if not (r.get("role", "student") == "student" and r["login"] == del_login)
+                ]
                 save_data(data)
                 st.rerun()
+
+    with tab_tr:
+        st.markdown(f"#### {T['add_teacher']}")
+        with st.form("add_teacher_form", clear_on_submit=True):
+            tc1, tc2 = st.columns(2)
+            tr_name = tc1.text_input(T["tr_name"])
+            tr_subject = tc2.selectbox(T["tr_subject"], data["subjects"])
+            tr_login = tc1.text_input(T["tr_login"])
+            tr_password = tc2.text_input(T["tr_pass"])
+            tr_submitted = st.form_submit_button(T["save_btn"])
+
+            if tr_submitted and tr_name and tr_subject and tr_login and tr_password:
+                clean_tr_login = tr_login.strip()
+                if any(t["login"] == clean_tr_login for t in data["teachers"]):
+                    st.warning(T["exists_msg"])
+                else:
+                    data["teachers"].append({
+                        "name": tr_name.strip(),
+                        "subject": tr_subject,
+                        "login": clean_tr_login,
+                        "password": tr_password.strip(),
+                    })
+                    save_data(data)
+                    st.success(T["saved_msg"])
+                    st.rerun()
+
+        st.markdown(f"#### {T['teachers_list']}")
+        if data["teachers"]:
+            df_teachers = number_df_from_one(pd.DataFrame(data["teachers"]))
+            st.dataframe(df_teachers, use_container_width=True)
+
+            del_tr_login = st.selectbox(
+                T["delete"],
+                [t["login"] for t in data["teachers"]],
+                key="del_teacher_select",
+            )
+            if st.button(f"🗑️ {T['delete']}", key="del_teacher_btn"):
+                data["teachers"] = [t for t in data["teachers"] if t["login"] != del_tr_login]
+                data["results"] = [
+                    r for r in data["results"]
+                    if not (r.get("role") == "teacher" and r["login"] == del_tr_login)
+                ]
+                save_data(data)
+                st.rerun()
+        else:
+            st.info(T["no_teachers"])
 
     with tab2:
         st.markdown(f"#### {T['manage_subjects']}")
@@ -549,6 +916,9 @@ elif st.session_state.auth_role == "admin":
                         data["subjects"] = [
                             clean_new if s == old_subj else s for s in data["subjects"]
                         ]
+                        for t_item in data["teachers"]:
+                            if t_item.get("subject") == old_subj:
+                                t_item["subject"] = clean_new
                         for q in data["questions"]:
                             if q.get("subject") == old_subj:
                                 q["subject"] = clean_new
@@ -640,6 +1010,7 @@ elif st.session_state.auth_role == "admin":
                     st.rerun()
 
     with tab3:
+        st.caption(T["grading_rule_info"])
         groups = sorted(list(set(s["group"] for s in data["students"])))
         f_col1, f_col2 = st.columns(2)
         selected_group = f_col1.selectbox(T["group_filter"], [T["all_groups"]] + groups)
@@ -665,18 +1036,26 @@ elif st.session_state.auth_role == "admin":
                     T=T,
                 )
 
+                passed_pct, not_passed_pct, passed_cnt, not_passed_cnt = compute_group_pass_fail_rates(
+                    group_students=grp_students,
+                    results=data["results"],
+                    selected_subject=selected_subject_res,
+                    T=T,
+                )
+
                 with st.container(border=True):
                     st.markdown(f"### 👥 {grp_name} — {T['group_window']}")
                     if df_grp.empty:
                         st.info(T["no_students_in_group"])
                     else:
-                        passed_df = df_grp[df_grp[T["col_status"]] == T["status_passed"]]
-                        avg_pct = round(passed_df[T["col_percent"]].mean(), 1) if not passed_df.empty else 0.0
+                        scored_df = df_grp[df_grp[T["col_correct"]] != "-"]
+                        avg_pct = round(scored_df[T["col_percent"]].mean(), 1) if not scored_df.empty else 0.0
 
-                        m1, m2, m3 = st.columns(3)
-                        m1.metric(T["group_avg"], f"{avg_pct}%")
-                        m2.metric(T["passed_count"], len(passed_df))
-                        m3.metric(T["not_passed_count"], len(df_grp) - len(passed_df))
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.metric(T["passed_pct_label"], f"{passed_pct}%", f"{passed_cnt} / {len(grp_students)}")
+                        m2.metric(T["not_passed_pct_label"], f"{not_passed_pct}%", f"{not_passed_cnt} / {len(grp_students)}")
+                        m3.metric(T["group_avg"], f"{avg_pct}%")
+                        m4.metric(T["col_attempt"], len(scored_df))
 
                         st.dataframe(df_grp, use_container_width=True)
 
@@ -690,7 +1069,30 @@ elif st.session_state.auth_role == "admin":
                             key=f"dl_grp_{g_idx}_{safe_grp_slug}",
                         )
 
-            st.info(T["print_tip"])
+        # O'qituvchilar test natijalari darchasi
+        if data["teachers"]:
+            with st.container(border=True):
+                st.markdown(f"### {T['teachers_results_window']}")
+                df_tr_res = build_teacher_report_df(
+                    teachers=data["teachers"],
+                    results=data["results"],
+                    selected_subject=selected_subject_res,
+                    T=T,
+                )
+                if df_tr_res.empty:
+                    st.info(T["no_teachers"])
+                else:
+                    st.dataframe(df_tr_res, use_container_width=True)
+                    tr_csv = df_tr_res.to_csv(index=False).encode("utf-8-sig")
+                    st.download_button(
+                        label=T["download_teacher_doc"],
+                        data=tr_csv,
+                        file_name=f"oqituvchilar_natijalari_{datetime.now().strftime('%Y%m%d_%H%M')}.csv",
+                        mime="text/csv",
+                        key="dl_teachers_res",
+                    )
+
+        st.info(T["print_tip"])
 
         st.divider()
         json_bytes = json.dumps(data, ensure_ascii=False, indent=4).encode("utf-8")
@@ -722,72 +1124,204 @@ elif st.session_state.auth_role == "admin":
                     save_data(data)
                     st.success(T["pass_updated"])
 
-# ================= O'QUVCHI PANELI =================
-elif st.session_state.auth_role == "student":
-    student = st.session_state.current_student
+# ================= O'QUVCHI VA O'QITUVCHI TEST PANELI =================
+elif st.session_state.auth_role in ("student", "teacher"):
+    current_role = st.session_state.auth_role
+    user_obj = st.session_state.current_user
+
     top_c1, top_c2 = st.columns([5, 1])
     with top_c1:
-        st.subheader(f"{T['student_welcome']}, {student['name']}! ({T['your_group']}: {student['group']})")
+        if current_role == "teacher":
+            st.subheader(
+                f"{T['student_welcome']}, {user_obj['name']}! ({T['your_subject']}: {user_obj['subject']})"
+            )
+        else:
+            st.subheader(
+                f"{T['student_welcome']}, {user_obj['name']}! ({T['your_group']}: {user_obj['group']})"
+            )
     with top_c2:
         if st.button(T["logout_btn"], use_container_width=True):
+            st.session_state.active_test = None
             st.session_state.auth_role = None
-            st.session_state.current_student = None
+            st.session_state.current_user = None
             st.rerun()
 
-    chosen_subject = st.selectbox(T["choose_test_subject"], data["subjects"])
-    subject_questions = [q for q in data["questions"] if q.get("subject") == chosen_subject]
+    if st.session_state.time_expired_notice:
+        st.warning(T["time_expired_msg"])
+        st.session_state.time_expired_notice = False
 
-    existing_res = next(
-        (
-            r for r in data["results"]
-            if r["login"] == student["login"] and r.get("subject") == chosen_subject
-        ),
-        None,
-    )
-
-    if existing_res:
-        st.success(T["already_taken"])
-        st.metric(
-            label=f"{T['your_score']} ({chosen_subject})",
-            value=f"{existing_res['score']} / {existing_res['total']} ({existing_res['percent']}%)",
+    if st.session_state.last_finished_record:
+        fin = st.session_state.last_finished_record
+        wrong_cnt = max(0, int(fin["total"]) - int(fin["score"]))
+        st.success(
+            f"{fin['subject']} ({format_attempt_label(fin.get('attempt_num', 1), T)}): "
+            f"{T['col_correct']}: {fin['score']} | {T['col_wrong']}: {wrong_cnt} "
+            f"({fin['percent']}%) — {format_grade_label(fin.get('grade', 2), T)}"
         )
-    elif not subject_questions:
-        st.warning(T["no_questions"])
-    else:
-        with st.form(f"student_test_form_{chosen_subject}"):
-            user_answers = {}
-            for idx, q in enumerate(subject_questions):
+
+    active = st.session_state.active_test
+
+    if active is not None:
+        elapsed = int(time.time() - active["start_ts"])
+        remaining = max(0, active["duration"] - elapsed)
+        mins, secs = divmod(remaining, 60)
+
+        if remaining <= 0:
+            saved_rec = finalize_and_save_test(
+                user_info=user_obj,
+                user_role=current_role,
+                subject_name=active["subject"],
+                attempt_num=active["attempt_num"],
+                prepared_questions=active["questions"],
+                answers_map=st.session_state,
+                data=data,
+            )
+            st.session_state.active_test = None
+            st.session_state.last_finished_record = saved_rec
+            st.session_state.time_expired_notice = True
+            st.rerun()
+
+        t_col1, t_col2 = st.columns([3, 1])
+        with t_col1:
+            st.markdown(
+                f"### 📘 {active['subject']} — {format_attempt_label(active['attempt_num'], T)}"
+            )
+        with t_col2:
+            st.metric(T["timer_label"], f"{mins:02d}:{secs:02d}")
+
+        st.components.v1.html(
+            f"""
+            <div style="font-family: sans-serif; font-size: 16px; font-weight: 600; color: #b91c1c; margin-bottom: 8px;">
+                ⏳ {T['timer_label']}: <span id="cd_timer">{mins:02d}:{secs:02d}</span>
+            </div>
+            <script>
+                let rem = {remaining};
+                const el = document.getElementById("cd_timer");
+                const interval = setInterval(() => {{
+                    if (rem <= 0) {{
+                        clearInterval(interval);
+                        window.parent.location.reload();
+                        return;
+                    }}
+                    rem -= 1;
+                    const m = String(Math.floor(rem / 60)).padStart(2, "0");
+                    const s = String(rem % 60).padStart(2, "0");
+                    if (el) el.textContent = m + ":" + s;
+                }}, 1000);
+            </script>
+            """,
+            height=36,
+        )
+
+        with st.form(f"test_form_{current_role}_{active['subject']}_{active['attempt_num']}"):
+            for idx, q in enumerate(active["questions"]):
                 q_text = q["q_uz"] if st.session_state.lang == "uz" else q["q_ru"]
                 opts = q["options_uz"] if st.session_state.lang == "uz" else q["options_ru"]
-
-                st.markdown(f"**{idx+1}. {q_text}**")
-                options_display = [f"{k}) {v}" for k, v in opts.items()]
-                choice = st.radio(
-                    label=f"q_{chosen_subject}_{idx}",
-                    options=options_display,
-                    label_visibility="collapsed",
+                st.markdown(f"**{idx + 1}. {q_text}**")
+                st.radio(
+                    label=f"q_lbl_{idx}",
+                    options=["A", "B", "C", "D"],
+                    format_func=lambda opt, d=opts: f"{opt}) {d.get(opt, '')}",
                     index=None,
+                    key=f"q_{idx}",
+                    label_visibility="collapsed",
                 )
-                user_answers[idx] = choice[0] if choice else None
-                st.divider()
+                st.write("")
 
-            submit_btn = st.form_submit_button(T["submit_test"], use_container_width=True)
-            if submit_btn:
-                score = 0
-                total = len(subject_questions)
-                for idx, q in enumerate(subject_questions):
-                    if user_answers.get(idx) == q["correct"]:
-                        score += 1
-                percent = round((score / total) * 100, 1)
-                data["results"].append({
-                    "login": student["login"],
-                    "name": student["name"],
-                    "group": student["group"],
-                    "subject": chosen_subject,
-                    "score": score,
-                    "total": total,
-                    "percent": percent,
-                    "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                })
-                save_data(data)
+            submitted_test = st.form_submit_button(f"✅ {T['submit_test']}", use_container_width=True)
+            if submitted_test:
+                saved_rec = finalize_and_save_test(
+                    user_info=user_obj,
+                    user_role=current_role,
+                    subject_name=active["subject"],
+                    attempt_num=active["attempt_num"],
+                    prepared_questions=active["questions"],
+                    answers_map=st.session_state,
+                    data=data,
+                )
+                st.session_state.active_test = None
+                st.session_state.last_finished_record = saved_rec
                 st.rerun()
+
+    else:
+        # O'qituvchi uchun faqat o'z fani, o'quvchi uchun fan tanlash ro'yxati
+        if current_role == "teacher":
+            chosen_subject = user_obj["subject"]
+            st.info(f"📘 {T['your_subject']}: **{chosen_subject}**")
+        else:
+            chosen_subject = st.selectbox(T["choose_test_subject"], data["subjects"])
+
+        subject_questions = [q for q in data["questions"] if q.get("subject") == chosen_subject]
+
+        user_subj_results = sorted(
+            [
+                r for r in data["results"]
+                if r.get("role", "student") == current_role
+                and r["login"] == user_obj["login"]
+                and r.get("subject") == chosen_subject
+            ],
+            key=lambda r: (r.get("attempt_num", 1), r.get("date", "")),
+        )
+
+        attempts_count = len(user_subj_results)
+        max_total_attempts = 1 + MAX_RETAKES
+        retakes_used = max(0, attempts_count - 1)
+        retakes_left = max(0, MAX_RETAKES - retakes_used)
+
+        st.info(T["test_info_banner"].format(n=MAX_QUESTIONS_PER_TEST))
+
+        if not subject_questions:
+            st.warning(T["no_questions"])
+        else:
+            if attempts_count == 0:
+                if st.button(f"▶️ {T['start_test']}", use_container_width=True):
+                    shuffled_q = prepare_shuffled_questions(subject_questions, MAX_QUESTIONS_PER_TEST)
+                    st.session_state.active_test = {
+                        "subject": chosen_subject,
+                        "attempt_num": 1,
+                        "start_ts": time.time(),
+                        "duration": TEST_DURATION_SECONDS,
+                        "questions": shuffled_q,
+                    }
+                    st.session_state.last_finished_record = None
+                    st.rerun()
+
+        st.divider()
+        st.markdown(f"#### {T['retake_section_title']} — **{chosen_subject}**")
+
+        if user_subj_results:
+            hist_rows = []
+            for r in user_subj_results:
+                score_val = int(r.get("score", 0))
+                total_val = int(r.get("total", MAX_QUESTIONS_PER_TEST))
+                wrong_val = max(0, total_val - score_val)
+                g_val = int(r.get("grade", calculate_grade(score_val, total_val)))
+                p_val = bool(r.get("passed", is_grade_passed(g_val)))
+                hist_rows.append({
+                    T["col_attempt"]: format_attempt_label(int(r.get("attempt_num", 1)), T),
+                    T["col_correct"]: score_val,
+                    T["col_wrong"]: wrong_val,
+                    T["col_percent"]: f"{r['percent']}%",
+                    T["col_grade"]: format_grade_label(g_val, T),
+                    T["col_status"]: T["status_passed"] if p_val else T["status_not_passed"],
+                    T["col_date"]: r["date"],
+                })
+            st.dataframe(number_df_from_one(pd.DataFrame(hist_rows)), use_container_width=True)
+
+            if subject_questions and attempts_count < max_total_attempts:
+                st.write(T["retakes_left_msg"].format(n=retakes_left))
+                if st.button(f"{T['retake_test']} ({chosen_subject})", use_container_width=True):
+                    shuffled_q = prepare_shuffled_questions(subject_questions, MAX_QUESTIONS_PER_TEST)
+                    st.session_state.active_test = {
+                        "subject": chosen_subject,
+                        "attempt_num": attempts_count + 1,
+                        "start_ts": time.time(),
+                        "duration": TEST_DURATION_SECONDS,
+                        "questions": shuffled_q,
+                    }
+                    st.session_state.last_finished_record = None
+                    st.rerun()
+            elif attempts_count >= max_total_attempts:
+                st.caption(T["no_retakes_left"])
+        else:
+            st.caption(f"{chosen_subject} — {T['retakes_left_msg'].format(n=MAX_RETAKES)}")
