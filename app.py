@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ STORE_KEY = "main_data"
 TEST_DURATION_SECONDS = 70 * 60  # 70 daqiqa = 4200 soniya
 MAX_QUESTIONS_PER_TEST = 30
 MAX_RETAKES = 2  # Asosiy urinishdan tashqari maksimal 2 marta qayta topshirish
+THUMBNAIL_ROW_HEIGHT = 115  # Taxminan 2 sm x 3 sm rasm ko'rinishi uchun qator balandligi
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> dict:
@@ -66,6 +68,20 @@ def number_df_from_one(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out.index = range(1, len(out) + 1)
     return out
+
+
+def encode_photo_data_url(uploaded_photo) -> Optional[str]:
+    """Kameradan olingan rasmni ixcham data-URL ko'rinishiga o'tkazadi."""
+    if uploaded_photo is None:
+        return None
+    try:
+        raw_bytes = uploaded_photo.getvalue()
+        if not raw_bytes:
+            return None
+        b64_str = base64.b64encode(raw_bytes).decode("ascii")
+        return f"data:image/jpeg;base64,{b64_str}"
+    except Exception:
+        return None
 
 
 def _is_host_resolvable(url: str) -> bool:
@@ -152,6 +168,8 @@ def _normalize_data(raw_loaded: Optional[dict]) -> dict:
             r["passed"] = is_grade_passed(int(r["grade"]))
         if "attempt_num" not in r:
             r["attempt_num"] = 1
+        if "photo_data_url" not in r:
+            r["photo_data_url"] = None
 
     return loaded
 
@@ -233,7 +251,9 @@ def build_group_report_df(
 
     def append_student_results(st_item: dict, st_results: list[dict], subj_label: str):
         if st_results:
-            sorted_res = sorted(st_results, key=lambda x: (x.get("attempt_num", 1), x.get("date", "")))
+            sorted_res = sorted(
+                st_results, key=lambda x: (x.get("attempt_num", 1), x.get("date", ""))
+            )
             for res in sorted_res:
                 score = int(res.get("score", 0))
                 total = int(res.get("total", MAX_QUESTIONS_PER_TEST))
@@ -241,7 +261,9 @@ def build_group_report_df(
                 grade = int(res.get("grade", calculate_grade(score, total)))
                 passed = bool(res.get("passed", is_grade_passed(grade)))
                 att_num = int(res.get("attempt_num", 1))
+                photo_val = res.get("photo_data_url") or None
                 rows.append({
+                    T["col_photo"]: photo_val,
                     T["col_name"]: st_item["name"],
                     T["col_group"]: st_item["group"],
                     T["col_subject"]: res.get("subject", subj_label),
@@ -255,6 +277,7 @@ def build_group_report_df(
                 })
         else:
             rows.append({
+                T["col_photo"]: None,
                 T["col_name"]: st_item["name"],
                 T["col_group"]: st_item["group"],
                 T["col_subject"]: subj_label,
@@ -274,7 +297,8 @@ def build_group_report_df(
     else:
         for st_item in group_students:
             st_results = [
-                r for r in student_results_only
+                r
+                for r in student_results_only
                 if r["login"] == st_item["login"] and r.get("subject") == selected_subject
             ]
             append_student_results(st_item, st_results, selected_subject)
@@ -292,18 +316,22 @@ def build_teacher_report_df(
     teacher_results_only = [r for r in results if r.get("role") == "teacher"]
 
     filtered_teachers = [
-        t for t in teachers
+        t
+        for t in teachers
         if selected_subject == T["all_subjects"] or t.get("subject") == selected_subject
     ]
 
     for t_item in filtered_teachers:
         t_subj = t_item.get("subject", "")
         t_res = [
-            r for r in teacher_results_only
+            r
+            for r in teacher_results_only
             if r["login"] == t_item["login"] and r.get("subject") == t_subj
         ]
         if t_res:
-            sorted_res = sorted(t_res, key=lambda x: (x.get("attempt_num", 1), x.get("date", "")))
+            sorted_res = sorted(
+                t_res, key=lambda x: (x.get("attempt_num", 1), x.get("date", ""))
+            )
             for res in sorted_res:
                 score = int(res.get("score", 0))
                 total = int(res.get("total", MAX_QUESTIONS_PER_TEST))
@@ -311,7 +339,9 @@ def build_teacher_report_df(
                 grade = int(res.get("grade", calculate_grade(score, total)))
                 passed = bool(res.get("passed", is_grade_passed(grade)))
                 att_num = int(res.get("attempt_num", 1))
+                photo_val = res.get("photo_data_url") or None
                 rows.append({
+                    T["col_photo"]: photo_val,
                     T["col_name"]: t_item["name"],
                     T["col_subject"]: t_subj,
                     T["col_attempt"]: format_attempt_label(att_num, T),
@@ -324,6 +354,7 @@ def build_teacher_report_df(
                 })
         else:
             rows.append({
+                T["col_photo"]: None,
                 T["col_name"]: t_item["name"],
                 T["col_subject"]: t_subj,
                 T["col_attempt"]: "-",
@@ -355,7 +386,8 @@ def compute_group_pass_fail_rates(
             st_res = [r for r in student_results_only if r["login"] == st_item["login"]]
         else:
             st_res = [
-                r for r in student_results_only
+                r
+                for r in student_results_only
                 if r["login"] == st_item["login"] and r.get("subject") == selected_subject
             ]
 
@@ -363,12 +395,22 @@ def compute_group_pass_fail_rates(
             best_res = max(
                 st_res,
                 key=lambda r: (
-                    int(r.get("grade", calculate_grade(int(r.get("score", 0)), int(r.get("total", 1))))),
+                    int(
+                        r.get(
+                            "grade",
+                            calculate_grade(int(r.get("score", 0)), int(r.get("total", 1))),
+                        )
+                    ),
                     int(r.get("score", 0)),
                 ),
             )
             best_grade = int(
-                best_res.get("grade", calculate_grade(int(best_res.get("score", 0)), int(best_res.get("total", 1))))
+                best_res.get(
+                    "grade",
+                    calculate_grade(
+                        int(best_res.get("score", 0)), int(best_res.get("total", 1))
+                    ),
+                )
             )
             if is_grade_passed(best_grade):
                 passed_students += 1
@@ -379,7 +421,9 @@ def compute_group_pass_fail_rates(
     return passed_pct, not_passed_pct, passed_students, not_passed_students
 
 
-def prepare_shuffled_questions(subject_questions: list[dict], limit: int = MAX_QUESTIONS_PER_TEST) -> list[dict]:
+def prepare_shuffled_questions(
+    subject_questions: list[dict], limit: int = MAX_QUESTIONS_PER_TEST
+) -> list[dict]:
     pool = list(subject_questions)
     random.shuffle(pool)
     selected = pool[: min(limit, len(pool))]
@@ -423,6 +467,7 @@ def finalize_and_save_test(
     prepared_questions: list[dict],
     answers_map: dict,
     data: dict,
+    photo_data_url: Optional[str] = None,
 ) -> dict:
     total = len(prepared_questions)
     score = 0
@@ -448,6 +493,7 @@ def finalize_and_save_test(
         "percent": percent,
         "grade": grade,
         "passed": passed,
+        "photo_data_url": photo_data_url,
         "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
     data["results"].append(record)
@@ -551,16 +597,23 @@ TEXTS = {
         "your_group": "Guruhingiz",
         "your_subject": "Sizning faningiz",
         "choose_test_subject": "Test topshirish uchun fanni tanlang:",
+        "face_capture_title": "📸 Test boshlashdan oldin yuzni suratga olish (Face ID tekshiruvi)",
+        "face_capture_desc": "Testni boshlash uchun kamerada 1 marta rasmga tushing. Rasm test natijasi bilan birga saqlanadi.",
+        "face_camera_label": "Kameradan rasm oling",
+        "face_required_msg": "Testni boshlash uchun avval kameradan rasmga tushing!",
+        "face_captured_ok": "Rasm olindi! Endi testni boshlashingiz mumkin.",
+        "photo_yes": "📷 Bor",
+        "photo_no": "—",
         "submit_test": "Testni yakunlash",
         "start_test": "Testni boshlash (70 daqiqa)",
         "retake_test": "🔄 Qayta topshirish",
         "retake_section_title": "🔁 Fan bo'yicha qayta topshirish bo'limi",
         "no_questions": "Tanlangan fan bo'yicha hozircha test savollari kiritilmagan.",
-        "timer_label": "⏳ Qolgan vaqt",
+        "timer_label": "Qolgan vaqt",
         "time_expired_msg": "⏰ 70 daqiqalik vaqt tugadi! Test avtomatik yakunlandi va natija saqlandi.",
         "retakes_left_msg": "Qayta topshirish imkoniyati qoldi: {n} marta (maksimal 2 marta).",
         "no_retakes_left": "Ushbu fan bo'yicha qayta topshirish limitidan (2 marta) foydalanib bo'ldingiz.",
-        "test_info_banner": "Har bir testda {n} tagacha savol tasodifiy tartibda tushadi. Vaqt: 70 daqiqa.",
+        "test_info_banner": "Har bir testda {n} tagacha savol tasodifiy tartibda tushadi. Vaqt: 70 daqiqa. Test to'liq ekranda o'tadi.",
         "attempt_1": "1-urinish",
         "attempt_retake": "{n}-qayta topshirish",
         "grade_fmt": "{g} baho",
@@ -568,6 +621,7 @@ TEXTS = {
         "col_group": "Guruh",
         "col_subject": "Fan",
         "col_attempt": "Urinish",
+        "col_photo": "Rasm (2×3 sm)",
         "col_status": "Holati",
         "col_grade": "Baho",
         "col_correct": "To'g'ri javob",
@@ -668,16 +722,23 @@ TEXTS = {
         "your_group": "Ваша группа",
         "your_subject": "Ваш предмет",
         "choose_test_subject": "Выберите предмет для прохождения теста:",
+        "face_capture_title": "📸 Фотофиксация перед тестом (Face ID проверка)",
+        "face_capture_desc": "Сделайте 1 снимок с камеры перед началом теста. Фото сохранится вместе с результатом теста.",
+        "face_camera_label": "Сделайте фото с камеры",
+        "face_required_msg": "Чтобы начать тест, сначала сделайте фото с камеры!",
+        "face_captured_ok": "Фото сделано! Теперь можно начать тест.",
+        "photo_yes": "📷 Есть",
+        "photo_no": "—",
         "submit_test": "Завершить тест",
         "start_test": "Начать тест (70 минут)",
         "retake_test": "🔄 Пересдать тест",
         "retake_section_title": "🔁 Раздел пересдачи по предмету",
         "no_questions": "По выбранному предмету вопросы пока не добавлены.",
-        "timer_label": "⏳ Оставшееся время",
+        "timer_label": "Оставшееся время",
         "time_expired_msg": "⏰ Время 70 минут истекло! Тест автоматически завершён и сохранён.",
         "retakes_left_msg": "Осталось пересдач: {n} (максимум 2).",
         "no_retakes_left": "Лимит пересдач (2 раза) по этому предмету исчерпан.",
-        "test_info_banner": "В тесте выпадает до {n} случайных вопросов в перемешанном порядке. Время: 70 минут.",
+        "test_info_banner": "В тесте выпадает до {n} случайных вопросов в перемешанном порядке. Время: 70 минут. Тест открывается в полноэкранном режиме.",
         "attempt_1": "1-я попытка",
         "attempt_retake": "{n}-я пересдача",
         "grade_fmt": "Оценка {g}",
@@ -685,6 +746,7 @@ TEXTS = {
         "col_group": "Группа",
         "col_subject": "Предмет",
         "col_attempt": "Попытка",
+        "col_photo": "Фото (2×3 см)",
         "col_status": "Статус",
         "col_grade": "Оценка",
         "col_correct": "Правильные ответы",
@@ -706,6 +768,8 @@ if "last_finished_record" not in st.session_state:
     st.session_state.last_finished_record = None
 if "time_expired_notice" not in st.session_state:
     st.session_state.time_expired_notice = False
+if "pre_test_photo" not in st.session_state:
+    st.session_state.pre_test_photo = None
 
 col_title, col_lang = st.columns([4, 1])
 with col_lang:
@@ -766,7 +830,11 @@ if st.session_state.auth_role is None:
             tr_pass = st.text_input(T["password"], type="password")
             if st.button(T["enter_btn"], use_container_width=True):
                 matched_tr = next(
-                    (t for t in data["teachers"] if t["login"] == tr_login and t["password"] == tr_pass),
+                    (
+                        t
+                        for t in data["teachers"]
+                        if t["login"] == tr_login and t["password"] == tr_pass
+                    ),
                     None,
                 )
                 if matched_tr:
@@ -775,6 +843,7 @@ if st.session_state.auth_role is None:
                     st.session_state.active_test = None
                     st.session_state.last_finished_record = None
                     st.session_state.time_expired_notice = False
+                    st.session_state.pre_test_photo = None
                     st.rerun()
                 else:
                     st.error(T["wrong_pass"])
@@ -783,7 +852,11 @@ if st.session_state.auth_role is None:
             st_pass = st.text_input(T["password"], type="password")
             if st.button(T["enter_btn"], use_container_width=True):
                 matched = next(
-                    (s for s in data["students"] if s["login"] == st_login and s["password"] == st_pass),
+                    (
+                        s
+                        for s in data["students"]
+                        if s["login"] == st_login and s["password"] == st_pass
+                    ),
                     None,
                 )
                 if matched:
@@ -792,6 +865,7 @@ if st.session_state.auth_role is None:
                     st.session_state.active_test = None
                     st.session_state.last_finished_record = None
                     st.session_state.time_expired_notice = False
+                    st.session_state.pre_test_photo = None
                     st.rerun()
                 else:
                     st.error(T["wrong_pass"])
@@ -848,7 +922,8 @@ elif st.session_state.auth_role == "admin":
             if st.button(f"🗑️ {T['delete']}"):
                 data["students"] = [s for s in data["students"] if s["login"] != del_login]
                 data["results"] = [
-                    r for r in data["results"]
+                    r
+                    for r in data["results"]
                     if not (r.get("role", "student") == "student" and r["login"] == del_login)
                 ]
                 save_data(data)
@@ -892,7 +967,8 @@ elif st.session_state.auth_role == "admin":
             if st.button(f"🗑️ {T['delete']}", key="del_teacher_btn"):
                 data["teachers"] = [t for t in data["teachers"] if t["login"] != del_tr_login]
                 data["results"] = [
-                    r for r in data["results"]
+                    r
+                    for r in data["results"]
                     if not (r.get("role") == "teacher" and r["login"] == del_tr_login)
                 ]
                 save_data(data)
@@ -1043,6 +1119,13 @@ elif st.session_state.auth_role == "admin":
         groups_to_render = groups if selected_group == T["all_groups"] else [selected_group]
         default_subj = data["subjects"][0] if data.get("subjects") else "Umumiy fan"
 
+        photo_col_cfg = {
+            T["col_photo"]: st.column_config.ImageColumn(
+                label=T["col_photo"],
+                width="small",
+            )
+        }
+
         if not groups_to_render:
             st.info(T["no_students_in_group"])
         else:
@@ -1069,18 +1152,39 @@ elif st.session_state.auth_role == "admin":
                         st.info(T["no_students_in_group"])
                     else:
                         scored_df = df_grp[df_grp[T["col_correct"]] != "-"]
-                        avg_pct = round(scored_df[T["col_percent"]].mean(), 1) if not scored_df.empty else 0.0
+                        avg_pct = (
+                            round(scored_df[T["col_percent"]].mean(), 1)
+                            if not scored_df.empty
+                            else 0.0
+                        )
 
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.metric(T["passed_pct_label"], f"{passed_pct}%", f"{passed_cnt} / {len(grp_students)}")
-                        m2.metric(T["not_passed_pct_label"], f"{not_passed_pct}%", f"{not_passed_cnt} / {len(grp_students)}")
+                        m1.metric(
+                            T["passed_pct_label"],
+                            f"{passed_pct}%",
+                            f"{passed_cnt} / {len(grp_students)}",
+                        )
+                        m2.metric(
+                            T["not_passed_pct_label"],
+                            f"{not_passed_pct}%",
+                            f"{not_passed_cnt} / {len(grp_students)}",
+                        )
                         m3.metric(T["group_avg"], f"{avg_pct}%")
                         m4.metric(T["col_attempt"], len(scored_df))
 
-                        st.dataframe(df_grp, use_container_width=True)
+                        st.dataframe(
+                            df_grp,
+                            use_container_width=True,
+                            row_height=THUMBNAIL_ROW_HEIGHT,
+                            column_config=photo_col_cfg,
+                        )
 
-                        csv_data = df_grp.to_csv(index=False).encode("utf-8-sig")
-                        safe_grp_slug = "".join(ch if ch.isalnum() else "_" for ch in grp_name).strip("_") or "guruh"
+                        export_df = df_grp.drop(columns=[T["col_photo"]], errors="ignore")
+                        csv_data = export_df.to_csv(index=False).encode("utf-8-sig")
+                        safe_grp_slug = (
+                            "".join(ch if ch.isalnum() else "_" for ch in grp_name).strip("_")
+                            or "guruh"
+                        )
                         st.download_button(
                             label=T["download_doc"],
                             data=csv_data,
@@ -1102,8 +1206,14 @@ elif st.session_state.auth_role == "admin":
                 if df_tr_res.empty:
                     st.info(T["no_teachers"])
                 else:
-                    st.dataframe(df_tr_res, use_container_width=True)
-                    tr_csv = df_tr_res.to_csv(index=False).encode("utf-8-sig")
+                    st.dataframe(
+                        df_tr_res,
+                        use_container_width=True,
+                        row_height=THUMBNAIL_ROW_HEIGHT,
+                        column_config=photo_col_cfg,
+                    )
+                    tr_export_df = df_tr_res.drop(columns=[T["col_photo"]], errors="ignore")
+                    tr_csv = tr_export_df.to_csv(index=False).encode("utf-8-sig")
                     st.download_button(
                         label=T["download_teacher_doc"],
                         data=tr_csv,
@@ -1162,6 +1272,7 @@ elif st.session_state.auth_role in ("student", "teacher"):
     with top_c2:
         if st.button(T["logout_btn"], use_container_width=True):
             st.session_state.active_test = None
+            st.session_state.pre_test_photo = None
             st.session_state.auth_role = None
             st.session_state.current_user = None
             st.rerun()
@@ -1195,28 +1306,80 @@ elif st.session_state.auth_role in ("student", "teacher"):
                 prepared_questions=active["questions"],
                 answers_map=st.session_state,
                 data=data,
+                photo_data_url=active.get("photo_data_url"),
             )
             st.session_state.active_test = None
+            st.session_state.pre_test_photo = None
             st.session_state.last_finished_record = saved_rec
             st.session_state.time_expired_notice = True
             st.rerun()
 
-        t_col1, t_col2 = st.columns([3, 1])
-        with t_col1:
-            st.markdown(
-                f"### 📘 {active['subject']} — {format_attempt_label(active['attempt_num'], T)}"
-            )
-        with t_col2:
-            st.metric(T["timer_label"], f"{mins:02d}:{secs:02d}")
+        st.markdown(
+            f"### 📘 {active['subject']} — {format_attempt_label(active['attempt_num'], T)}"
+        )
 
         st.components.v1.html(
             f"""
-            <div style="font-family: sans-serif; font-size: 16px; font-weight: 600; color: #b91c1c; margin-bottom: 8px;">
-                ⏳ {T['timer_label']}: <span id="cd_timer">{mins:02d}:{secs:02d}</span>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+                        background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:10px 14px; margin-bottom:8px;
+                        font-family:sans-serif;">
+                <div style="font-size:17px; font-weight:700; color:#b91c1c;">
+                    ⏳ {T['timer_label']}: <span id="cd_timer">{mins:02d}:{secs:02d}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <span id="cheat_status" style="font-size:13px; font-weight:600; color:#991b1b;">
+                        🛡️ Nazorat faol (boshqa oynaga o'tish taqiqlangan: 0/3)
+                    </span>
+                    <button type="button" onclick="enterFullScreen()"
+                            style="background:#1d4ed8; color:#fff; border:none; border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px;">
+                        ⛶ To'liq ekran
+                    </button>
+                </div>
             </div>
+
             <script>
                 let rem = {remaining};
+                let warnings = 0;
+                const maxWarnings = 3;
                 const el = document.getElementById("cd_timer");
+                const statusEl = document.getElementById("cheat_status");
+
+                function enterFullScreen() {{
+                    const docEl = window.parent.document.documentElement;
+                    if (docEl.requestFullscreen && !window.parent.document.fullscreenElement) {{
+                        docEl.requestFullscreen().catch(() => {{}});
+                    }}
+                }}
+
+                enterFullScreen();
+
+                function handleFocusLoss() {{
+                    warnings += 1;
+                    if (statusEl) {{
+                        statusEl.textContent = "⚠️ Ogohlantirish! Boshqa oynaga o'tildi: " + warnings + "/" + maxWarnings;
+                    }}
+                    if (warnings >= maxWarnings) {{
+                        alert("Diqqat! Boshqa oyna yoki saytga 3 marta o'tganingiz sababli test avtomatik yakunlanadi!");
+                        const buttons = window.parent.document.querySelectorAll("button");
+                        for (const btn of buttons) {{
+                            if (btn.innerText && btn.innerText.includes("{T['submit_test']}")) {{
+                                btn.click();
+                                break;
+                            }}
+                        }}
+                    }} else {{
+                        alert("DIQQAT! Test vaqtida boshqa sayt yoki dasturga o'tish taqiqlangan (" + warnings + "/" + maxWarnings + "). Yana takrorlansa test avtomatik yopiladi!");
+                    }}
+                }}
+
+                window.parent.document.addEventListener("visibilitychange", () => {{
+                    if (window.parent.document.hidden) {{
+                        handleFocusLoss();
+                    }}
+                }});
+
+                window.parent.document.addEventListener("contextmenu", (e) => e.preventDefault());
+
                 const interval = setInterval(() => {{
                     if (rem <= 0) {{
                         clearInterval(interval);
@@ -1230,7 +1393,7 @@ elif st.session_state.auth_role in ("student", "teacher"):
                 }}, 1000);
             </script>
             """,
-            height=36,
+            height=62,
         )
 
         with st.form(f"test_form_{current_role}_{active['subject']}_{active['attempt_num']}"):
@@ -1248,7 +1411,9 @@ elif st.session_state.auth_role in ("student", "teacher"):
                 )
                 st.write("")
 
-            submitted_test = st.form_submit_button(f"✅ {T['submit_test']}", use_container_width=True)
+            submitted_test = st.form_submit_button(
+                f"✅ {T['submit_test']}", use_container_width=True
+            )
             if submitted_test:
                 saved_rec = finalize_and_save_test(
                     user_info=user_obj,
@@ -1258,13 +1423,14 @@ elif st.session_state.auth_role in ("student", "teacher"):
                     prepared_questions=active["questions"],
                     answers_map=st.session_state,
                     data=data,
+                    photo_data_url=active.get("photo_data_url"),
                 )
                 st.session_state.active_test = None
+                st.session_state.pre_test_photo = None
                 st.session_state.last_finished_record = saved_rec
                 st.rerun()
 
     else:
-        # O'qituvchi uchun faqat o'z fani, o'quvchi uchun fan tanlash ro'yxati
         if current_role == "teacher":
             chosen_subject = user_obj["subject"]
             st.info(f"📘 {T['your_subject']}: **{chosen_subject}**")
@@ -1275,7 +1441,8 @@ elif st.session_state.auth_role in ("student", "teacher"):
 
         user_subj_results = sorted(
             [
-                r for r in data["results"]
+                r
+                for r in data["results"]
                 if r.get("role", "student") == current_role
                 and r["login"] == user_obj["login"]
                 and r.get("subject") == chosen_subject
@@ -1290,11 +1457,34 @@ elif st.session_state.auth_role in ("student", "teacher"):
 
         st.info(T["test_info_banner"].format(n=MAX_QUESTIONS_PER_TEST))
 
+        captured_photo_url = None
+        if subject_questions and attempts_count < max_total_attempts:
+            with st.container(border=True):
+                st.markdown(f"#### {T['face_capture_title']}")
+                st.caption(T["face_capture_desc"])
+                cam_img = st.camera_input(
+                    T["face_camera_label"],
+                    key=f"cam_snap_{current_role}_{user_obj['login']}_{chosen_subject}_{attempts_count + 1}",
+                )
+                if cam_img is not None:
+                    encoded_url = encode_photo_data_url(cam_img)
+                    if encoded_url:
+                        st.session_state.pre_test_photo = encoded_url
+                        captured_photo_url = encoded_url
+                        st.success(T["face_captured_ok"])
+                else:
+                    st.session_state.pre_test_photo = None
+                    st.warning(T["face_required_msg"])
+
         if not subject_questions:
             st.warning(T["no_questions"])
         else:
             if attempts_count == 0:
-                if st.button(f"▶️ {T['start_test']}", use_container_width=True):
+                if st.button(
+                    f"▶️ {T['start_test']}",
+                    use_container_width=True,
+                    disabled=(captured_photo_url is None),
+                ):
                     shuffled_q = prepare_shuffled_questions(subject_questions, MAX_QUESTIONS_PER_TEST)
                     st.session_state.active_test = {
                         "subject": chosen_subject,
@@ -1302,6 +1492,7 @@ elif st.session_state.auth_role in ("student", "teacher"):
                         "start_ts": time.time(),
                         "duration": TEST_DURATION_SECONDS,
                         "questions": shuffled_q,
+                        "photo_data_url": captured_photo_url,
                     }
                     st.session_state.last_finished_record = None
                     st.rerun()
@@ -1319,6 +1510,7 @@ elif st.session_state.auth_role in ("student", "teacher"):
                 p_val = bool(r.get("passed", is_grade_passed(g_val)))
                 hist_rows.append({
                     T["col_attempt"]: format_attempt_label(int(r.get("attempt_num", 1)), T),
+                    T["col_photo"]: T["photo_yes"] if r.get("photo_data_url") else T["photo_no"],
                     T["col_correct"]: score_val,
                     T["col_wrong"]: wrong_val,
                     T["col_percent"]: f"{r['percent']}%",
@@ -1330,7 +1522,11 @@ elif st.session_state.auth_role in ("student", "teacher"):
 
             if subject_questions and attempts_count < max_total_attempts:
                 st.write(T["retakes_left_msg"].format(n=retakes_left))
-                if st.button(f"{T['retake_test']} ({chosen_subject})", use_container_width=True):
+                if st.button(
+                    f"{T['retake_test']} ({chosen_subject})",
+                    use_container_width=True,
+                    disabled=(captured_photo_url is None),
+                ):
                     shuffled_q = prepare_shuffled_questions(subject_questions, MAX_QUESTIONS_PER_TEST)
                     st.session_state.active_test = {
                         "subject": chosen_subject,
@@ -1338,6 +1534,7 @@ elif st.session_state.auth_role in ("student", "teacher"):
                         "start_ts": time.time(),
                         "duration": TEST_DURATION_SECONDS,
                         "questions": shuffled_q,
+                        "photo_data_url": captured_photo_url,
                     }
                     st.session_state.last_finished_record = None
                     st.rerun()
