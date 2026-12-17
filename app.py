@@ -176,6 +176,7 @@ def _normalize_data(raw_loaded: Optional[dict]) -> dict:
 
 def load_data() -> dict:
     sb = get_supabase_client()
+    st.session_state["supabase_read_ok"] = False
 
     if sb is not None:
         try:
@@ -186,13 +187,18 @@ def load_data() -> dict:
                 .limit(1)
                 .execute()
             )
+            st.session_state["supabase_read_ok"] = True
             if res.data and len(res.data) > 0:
                 val = res.data[0].get("value")
                 if isinstance(val, str):
                     val = json.loads(val)
                 return _normalize_data(val)
+            return _normalize_data(None)
         except Exception as e:
-            st.warning(f"Supabase'dan o'qishda xatolik, lokal fayl tekshirilmoqda: {e}")
+            st.session_state["supabase_read_ok"] = False
+            st.warning(
+                f"Supabase'dan o'qishda xatolik (xavfsizlik himoyasi yoqilgan — bazaga yozish vaqtincha bloklandi): {e}"
+            )
 
     if os.path.exists(DB_FILE):
         try:
@@ -205,28 +211,39 @@ def load_data() -> dict:
     return _normalize_data(None)
 
 
-def save_data(data: dict) -> None:
+def save_data(data: dict, force_supabase: bool = False) -> bool:
     normalized = _normalize_data(data)
     sb = get_supabase_client()
+    can_write_sb = st.session_state.get("supabase_read_ok", False) or force_supabase
+    sb_saved = False
 
     if sb is not None:
-        try:
-            sb.table("platform_store").upsert(
-                {
-                    "key": STORE_KEY,
-                    "value": normalized,
-                    "updated_at": datetime.utcnow().isoformat() + "Z",
-                },
-                on_conflict="key",
-            ).execute()
-        except Exception as e:
-            st.error(f"Supabase'ga saqlashda xatolik: {e}")
+        if not can_write_sb:
+            st.error(
+                "🛡️ Xavfsizlik himoyasi: Supabase'dan avval muvaffaqiyatli o'qilmagani uchun ma'lumotlar bazadagi eski yozuv ustiga yozilmadi!"
+            )
+        else:
+            try:
+                sb.table("platform_store").upsert(
+                    {
+                        "key": STORE_KEY,
+                        "value": normalized,
+                        "updated_at": datetime.utcnow().isoformat() + "Z",
+                    },
+                    on_conflict="key",
+                ).execute()
+                st.session_state["supabase_read_ok"] = True
+                sb_saved = True
+            except Exception as e:
+                st.error(f"Supabase'ga saqlashda xatolik: {e}")
 
     try:
         with open(DB_FILE, "w", encoding="utf-8") as f:
             json.dump(normalized, f, ensure_ascii=False, indent=4)
     except Exception:
         pass
+
+    return sb_saved
 
 
 def format_attempt_label(attempt_num: int, T: dict) -> str:
@@ -587,6 +604,10 @@ TEXTS = {
         "status_not_passed": "❌ Topshirolmagan",
         "download_doc": "📥 Ushbu guruh natijalarini yuklab olish (CSV/Excel)",
         "download_json": "💾 Bazani saqlash uchun yuklab olish (platform_data.json)",
+        "restore_json_title": "♻️ Zaxira nusxa (.json) dan bazani tiklash",
+        "restore_json_btn": "📥 Zaxira faylni Supabase'ga yuklash",
+        "restore_json_ok": "Zaxira nusxa muvaffaqiyatli tiklandi!",
+        "restore_json_err": "JSON fayl noto'g'ri formatda!",
         "json_tip": "Ma'lumotlar Supabase bulut bazasida avtomatik saqlanadi; zaxira nusxa uchun JSON faylni ham yuklab olishingiz mumkin.",
         "print_tip": "🖨️ PDF/Qog'ozga chiqarish uchun klaviaturada Ctrl + P tugmasini bosing.",
         "group_avg": "Guruh o'rtacha foizi",
@@ -712,6 +733,10 @@ TEXTS = {
         "status_not_passed": "❌ Не сдал(а)",
         "download_doc": "📥 Скачать результаты группы (CSV/Excel)",
         "download_json": "💾 Скачать базу для сохранения (platform_data.json)",
+        "restore_json_title": "♻️ Восстановить базу из резервной копии (.json)",
+        "restore_json_btn": "📥 Загрузить резервный файл в Supabase",
+        "restore_json_ok": "Резервная копия успешно восстановлена!",
+        "restore_json_err": "Неверный формат JSON-файла!",
         "json_tip": "Данные автоматически сохраняются в облачной базе Supabase; при необходимости можно скачать резервную копию в JSON.",
         "print_tip": "🖨️ Для печати или сохранения в PDF нажмите Ctrl + P на клавиатуре.",
         "group_avg": "Средний % группы",
@@ -1193,7 +1218,6 @@ elif st.session_state.auth_role == "admin":
                             key=f"dl_grp_{g_idx}_{safe_grp_slug}",
                         )
 
-        # O'qituvchilar test natijalari darchasi
         if data["teachers"]:
             with st.container(border=True):
                 st.markdown(f"### {T['teachers_results_window']}")
@@ -1229,10 +1253,26 @@ elif st.session_state.auth_role == "admin":
         st.download_button(
             label=T["download_json"],
             data=json_bytes,
-            file_name=DB_FILE,
+            file_name=f"platform_data_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.json",
             mime="application/json",
         )
         st.caption(T["json_tip"])
+
+        st.markdown(f"#### {T['restore_json_title']}")
+        uploaded_json = st.file_uploader("JSON", type=["json"], label_visibility="collapsed")
+        if uploaded_json is not None:
+            if st.button(T["restore_json_btn"]):
+                try:
+                    raw_backup = json.loads(uploaded_json.getvalue().decode("utf-8"))
+                    if isinstance(raw_backup, dict):
+                        restored = _normalize_data(raw_backup)
+                        save_data(restored, force_supabase=True)
+                        st.success(T["restore_json_ok"])
+                        st.rerun()
+                    else:
+                        st.error(T["restore_json_err"])
+                except Exception:
+                    st.error(T["restore_json_err"])
 
     with tab4:
         st.markdown(f"#### {T['change_pass_title']}")
@@ -1510,20 +1550,19 @@ elif st.session_state.auth_role in ("student", "teacher"):
                 p_val = bool(r.get("passed", is_grade_passed(g_val)))
                 hist_rows.append({
                     T["col_attempt"]: format_attempt_label(int(r.get("attempt_num", 1)), T),
-                    T["col_photo"]: T["photo_yes"] if r.get("photo_data_url") else T["photo_no"],
+                    T["col_status"]: T["status_passed"] if p_val else T["status_not_passed"],
+                    T["col_grade"]: format_grade_label(g_val, T),
                     T["col_correct"]: score_val,
                     T["col_wrong"]: wrong_val,
-                    T["col_percent"]: f"{r['percent']}%",
-                    T["col_grade"]: format_grade_label(g_val, T),
-                    T["col_status"]: T["status_passed"] if p_val else T["status_not_passed"],
+                    T["col_percent"]: r["percent"],
                     T["col_date"]: r["date"],
                 })
             st.dataframe(number_df_from_one(pd.DataFrame(hist_rows)), use_container_width=True)
 
-            if subject_questions and attempts_count < max_total_attempts:
-                st.write(T["retakes_left_msg"].format(n=retakes_left))
+            if retakes_left > 0 and subject_questions:
+                st.info(T["retakes_left_msg"].format(n=retakes_left))
                 if st.button(
-                    f"{T['retake_test']} ({chosen_subject})",
+                    f"{T['retake_test']} ({format_attempt_label(attempts_count + 1, T)})",
                     use_container_width=True,
                     disabled=(captured_photo_url is None),
                 ):
@@ -1538,7 +1577,5 @@ elif st.session_state.auth_role in ("student", "teacher"):
                     }
                     st.session_state.last_finished_record = None
                     st.rerun()
-            elif attempts_count >= max_total_attempts:
+            elif retakes_left == 0:
                 st.caption(T["no_retakes_left"])
-        else:
-            st.caption(f"{chosen_subject} — {T['retakes_left_msg'].format(n=MAX_RETAKES)}")
